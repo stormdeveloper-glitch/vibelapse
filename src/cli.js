@@ -5,10 +5,13 @@ import { parse, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { App } from './app.js';
 import { findBrowser } from './browser.js';
+import { back, list } from './commands.js';
 
 const HELP = `vibelapse - a visual time machine for AI-coded websites
 
-Usage: vibelapse [address] [options]
+Usage: vibelapse [address] [options]   Watch this project and open the timeline
+       vibelapse list                  Show the last snapshots as text
+       vibelapse back <id>             Go back to a snapshot
 
   address          Your running site, for example http://localhost:3000
                    Left out: common dev server ports are tried
@@ -37,6 +40,10 @@ const [, width, height] = (opt.size.match(/^(\d{3,4})x(\d{3,4})$/) || fail('--si
 const port = Number(opt.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be a number from 1 to 65535');
 if (spawnSync('git', ['--version'], { windowsHide: true }).status !== 0) fail('vibelapse needs Git. Get it at https://git-scm.com');
+if (['list', 'back'].includes(positionals[0])) {
+  try { console.log(await (positionals[0] === 'list' ? list(root) : back(root, positionals[1]))); } catch (e) { fail(e.message); }
+  process.exit(0);
+}
 const bin = findBrowser() || fail('vibelapse needs Chrome, Edge or Chromium. If it is installed somewhere unusual, set CHROME_PATH.');
 
 let url = positionals[0];

@@ -32,7 +32,33 @@ You need [Node.js](https://nodejs.org) 20 or newer, [Git](https://git-scm.com), 
 - **Go back safely.** The current version is saved first, so going back can be undone too.
 - **Play.** Watch your site grow from the first version to the last.
 - **Any AI tool.** Claude Code, Cursor, Codex, Copilot or your own hands: it watches files, not the tool.
-- **No tokens.** It never calls an AI. Everything happens on your computer and nothing is uploaded.
+- **No tokens.** vibelapse never calls an AI. Everything happens on your computer and nothing is uploaded.
+
+## Let your AI use it
+
+Teach your coding agent to look at its own work and to find what broke:
+
+```sh
+npx skills add stormdeveloper-glitch/vibelapse
+```
+
+This installs two [Agent Skills](https://agentskills.io) for Claude Code, Codex, Cursor and other agents that support them:
+
+| Skill | What the agent learns |
+|---|---|
+| [`vibelapse`](skills/vibelapse/SKILL.md) | Look at the page after each visual change, and fix what looks wrong before saying "done" |
+| [`find-what-broke`](skills/find-what-broke/SKILL.md) | Find the exact change that broke the page, explain it in plain words, then repair it or go back |
+
+Looking at pictures uses some of your AI's tokens. vibelapse itself uses none.
+
+Using ChatGPT, Claude or Gemini in a browser, without access to your files? Paste [this text](docs/chat-ai.md) into the chat.
+
+The skills use two commands. You can use them too:
+
+```sh
+npx github:stormdeveloper-glitch/vibelapse list
+npx github:stormdeveloper-glitch/vibelapse back <id>
+```
 
 ## Options
 

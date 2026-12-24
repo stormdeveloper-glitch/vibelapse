@@ -4,7 +4,7 @@
   "description": "A visual time machine for AI-coded websites: a screenshot of every change, one click to go back.",
   "type": "module",
   "bin": { "vibelapse": "src/cli.js" },
-  "files": ["src"],
+  "files": ["src", "skills"],
   "engines": { "node": ">=20" },
   "scripts": { "test": "node --test --test-timeout=90000" },
   "keywords": ["vibe-coding", "claude-code", "cursor", "codex", "ai-agent", "screenshot", "undo", "timelapse", "checkpoint"],
