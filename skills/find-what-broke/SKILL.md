@@ -9,7 +9,7 @@ compatibility: Needs Node.js 20+, Git, and snapshots made earlier by vibelapse
 
 vibelapse has saved the files and a screenshot after every change. Use them to find the change that caused the problem. Do not guess, and do not start by rewriting code.
 
-Below, `vibelapse` means `npx --yes github:stormdeveloper-glitch/vibelapse`. Run it in the project folder.
+Below, `vibelapse` means the installed command. If it is not installed, use `npx --yes github:stormdeveloper-glitch/vibelapse` in its place. Run it in the project folder.
 
 ## 1. Know what "broken" looks like
 
@@ -54,7 +54,7 @@ If the user already asked for one of them, do that one.
 
 ## 6. Check
 
-Wait about 15 seconds, run `vibelapse list`, and open the newest picture. It should look like the last good one, with no new page errors. If vibelapse is not running there will be no new picture: start it, or ask the user to look.
+Run `vibelapse check` and open the pictures it lists. The page should look like the last good one, with no new page errors. If vibelapse is not running, start it first, or ask the user to look.
 
 If you went back and packages changed, run the project's install command.
 

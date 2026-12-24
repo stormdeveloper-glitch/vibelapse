@@ -53,8 +53,11 @@ export class App {
     this.server = createServer((req, res) => this.handle(req, res).catch((e) => send(res, 500, { error: e.message })));
     await new Promise((resolve, reject) => { this.server.once('error', reject).listen(this.port, '127.0.0.1', resolve); });
     this.port = this.server.address().port;
-    await this.run(async () => { await this.store.init(); await this.record('Start'); });
-    await writeFile(this.address, JSON.stringify({ port: this.port, token: this.token }), { mode: 0o600 });
+    const id = await this.run(async () => { await this.store.init(); return this.store.save('Start'); });
+    this.warn();
+    const first = id && this.run(async () => { await this.picture(id); await this.tidy(); });
+    await writeFile(this.address, JSON.stringify({ port: this.port, token: this.token }), { mode: 0o600 }); // from here on agents are heard, also while the first picture is taken
+    await first;
     this.loop();
   }
 
@@ -84,6 +87,18 @@ export class App {
     const id = await this.store.save(label, label === 'Change' ? await this.asked() : '');
     this.warn();
     if (id) { await this.picture(id); await this.tidy(); }
+  }
+
+  /** For agents: finishes the newest version now, instead of waiting for the files to be still, and judges it. */
+  async check() {
+    await this.record('Change');
+    if (this.down) { this.tried = 0; await this.retry(); }
+    const all = await this.list(), last = all.at(-1), errors = last.errors || [];
+    // one request can become several versions, so compare with how things were before the request
+    const first = last.asked ? all.findLastIndex((s) => s.asked !== last.asked) + 1 : all.length - 1;
+    const before = all.slice(0, first).findLast((s) => s.views && !s.mixed); // a mixed picture may already show the new work
+    const plain = (text) => text.replace(/\s+/g, ' ').trim(), asked = plain(await this.asked());
+    return { ...last, errors, new_errors: errors.filter((e) => !before?.errors?.includes(e)), worked_before: !!before, changed_now: !asked || plain(last.asked) === asked, warnings: this.warnings() };
   }
 
   warnings() {
@@ -205,6 +220,10 @@ export class App {
     if (req.method === 'GET' && shot) {
       const image = await readFile(join(this.store.shots, `${shot[1]}.jpg`)).catch(() => null);
       return image ? send(res, 200, image, 'image/jpeg') : send(res, 404, { error: 'No picture' });
+    }
+    if (req.method === 'POST' && pathname === '/api/check') {
+      if (req.headers['x-vibelapse'] !== this.token) return send(res, 403, { error: 'Forbidden' });
+      return send(res, 200, await this.run(() => this.check()));
     }
     const back = pathname.match(/^\/api\/back\/([0-9a-f]{40})$/);
     if (req.method === 'POST' && back) {

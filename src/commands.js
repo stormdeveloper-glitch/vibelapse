@@ -1,40 +1,84 @@
-// "vibelapse list" and "vibelapse back": the timeline for terminals and AI agents.
+// The timeline for terminals and AI agents: list, check, back, note and hook.
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { App } from './app.js';
 
-/** Talks to the running vibelapse of this project, or to the saved files if it is not running. */
-async function connect(root) {
-  const app = new App({ root });
-  if (!existsSync(app.store.gitDir)) throw new Error('No snapshots in this folder yet. Start vibelapse here first.');
+/** The running vibelapse of this project, or null. */
+async function running(app) {
   try {
     const { port, token } = JSON.parse(await readFile(app.address, 'utf8'));
-    const call = async (path, options) => {
-      const res = await fetch(`http://127.0.0.1:${port}${path}`, options);
+    const call = async (path, method = 'POST') => {
+      const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'X-Vibelapse': token } });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       return data;
     };
-    const { items, root: served } = await call('/api/list');
-    if (served === root) return { app, items, back: (id, only) => call(`/api/back/${id}?${new URLSearchParams(only.map((f) => ['only', f]))}`, { method: 'POST', headers: { 'X-Vibelapse': token } }) };
-  } catch { /* not running, or the port now belongs to something else */ }
+    const { items, root } = await call('/api/list', 'GET');
+    return relative(root, app.root) === '' ? { items, call } : null; // compares folders, not text: a shell may say c:/site for C:\site
+  } catch { return null; } // not running, or the port now belongs to something else
+}
+
+/** Talks to the running vibelapse of this project, or to the saved files if it is not running. */
+async function connect(root) {
+  const app = new App({ root });
+  if (!existsSync(app.store.gitDir)) throw new Error('No snapshots in this folder yet. Start vibelapse here first.');
+  const live = await running(app);
+  if (live) return { app, items: live.items, back: (id, only) => live.call(`/api/back/${id}?${new URLSearchParams(only.map((f) => ['only', f]))}`) };
   await app.store.init();
   return { app, items: await app.list(), back: (id, only) => app.store.back(id, only) };
 }
 
-export async function list(root, last = 20) {
+const pictures = (app, s) => (s.picture ? (s.views || [{ name: '/' }]).map((v, n) => ({ name: v.name, file: app.shot(s.id, n), changed: v.changed, moving: v.moving })) : []);
+const drawing = (p) => `  picture of ${p.name}: ${p.file}${p.changed === undefined ? '' : ` (${p.changed ? `${p.changed}%` : 'nothing'} looks different${p.moving ? ', but the page keeps moving' : ''})`}`;
+const json = (app, { views, picture, worked_before, changed_now, ...s }) => ({ ...s, time: new Date(s.time).toISOString(), pictures: pictures(app, { ...s, views, picture }) });
+
+export async function list(root, { json: asData = false, last = 20 } = {}) {
   const { app, items } = await connect(root);
+  if (asData) return JSON.stringify(items.slice(-last).map((s) => json(app, s)), null, 1);
   return items.slice(-last).map((s) => [
     `${s.id.slice(0, 8)}  ${new Date(s.time).toLocaleString('sv-SE')}  ${s.label}`,
     ...(s.asked ? [`  asked for: ${s.asked.replace(/\s+/g, ' ').slice(0, 200)}`] : []),
     `  files: ${s.files.slice(0, 8).join(', ') || 'none'}${s.count > 8 ? ` and ${s.count - 8} more` : ''}`,
-    ...(s.picture ? (s.views || [{ name: '/' }]).map((v, n) => `  picture of ${v.name}: ${app.shot(s.id, n)}${v.changed === undefined ? '' : ` (${v.changed ? `${v.changed}%` : 'nothing'} looks different${v.moving ? ', but the page keeps moving' : ''})`}`)
-      : [`  picture: ${s.waiting ? 'not ready yet' : `none (${s.missing || 'not taken'})`}`]),
+    ...(s.picture ? pictures(app, s).map(drawing) : [`  picture: ${s.waiting ? 'not ready yet' : `none (${s.missing || 'not taken'})`}`]),
     ...(s.pressed === undefined ? [] : [`  pressed ${s.pressed} buttons`]),
     ...(s.mixed ? ['  files changed while the pictures were taken, so they may show the next version'] : []),
     ...(s.errors || []).map((e) => `  page error: ${e.split('\n')[0]}`),
   ].join('\n')).join('\n');
+}
+
+const problems = (s) => [
+  ...(s.missing && s.worked_before ? [`The site no longer opens: ${s.missing}`] : []),
+  ...s.new_errors.map((e) => `New page error: ${e.split('\n')[0]}`),
+];
+
+/** Waits for the pictures of the newest change. Says only what needs a look, because every line costs an agent tokens. */
+export async function check(root, { json: asData = false } = {}) {
+  const app = new App({ root }), live = await running(app);
+  if (!live) throw new Error('vibelapse is not running in this folder. Start it in the background: vibelapse http://localhost:3000 --no-open');
+  const s = await live.call('/api/check'), bad = problems(s), ok = !bad.length && !s.missing;
+  if (asData) return { ok, text: JSON.stringify(json(app, s), null, 1) };
+  const all = pictures(app, s), look = all.filter((p) => p.changed !== 0), old = s.errors.length - s.new_errors.length;
+  return { ok, text: [
+    `${s.id.slice(0, 8)}  files: ${s.files.slice(0, 8).join(', ') || 'none'}${s.count > 8 ? ` and ${s.count - 8} more` : ''}`,
+    ...bad, ...(s.missing && !bad.length ? [`No picture: ${s.missing}`] : []),
+    ...(old ? [`Page errors that were there before: ${old}`] : []),
+    ...(s.pressed === undefined ? [] : [`Pressed ${s.pressed} buttons`]),
+    ...(look.length ? look.map(drawing) : all.length ? ['Nothing looks different from the version before.'] : []),
+    ...(s.mixed ? ['Files changed while the pictures were taken. Run check again when you are done editing.'] : []),
+    ...s.warnings,
+  ].join('\n') };
+}
+
+/** For Claude Code hooks. Notes each request, and sends the agent back to work once if it leaves the page broken. */
+export async function hook(input) {
+  const { hook_event_name: event, prompt, cwd, stop_hook_active: again } = JSON.parse(input);
+  const root = resolve(process.env.CLAUDE_PROJECT_DIR || cwd);
+  if (event === 'UserPromptSubmit' && prompt) await note(root, prompt);
+  const live = event === 'Stop' && !again && await running(new App({ root }));
+  if (!live) return ''; // never disturb a project that vibelapse does not watch
+  const s = await live.call('/api/check'), bad = s.changed_now ? problems(s) : [];
+  return bad.length ? `vibelapse looked at the site after your change (snapshot ${s.id.slice(0, 8)}):\n${bad.join('\n')}\nFix this, or tell the user why it is expected.` : '';
 }
 
 export async function back(root, start = '', files = []) {
