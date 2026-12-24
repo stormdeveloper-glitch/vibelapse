@@ -160,6 +160,7 @@ export class Browser {
       const show = () => on('Runtime.evaluate', { expression: "for (const e of document.querySelectorAll('*')) if (getComputedStyle(e).contentVisibility === 'auto') e.style.setProperty('content-visibility', 'visible', 'important')" }).catch(() => {});
       let calm = await settled(still);
       if (full) {
+        const before = new Set(requests.keys());
         await show();
         // scroll through once, so that lazy pictures load and sections that appear on scroll are there
         await on('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
@@ -170,6 +171,10 @@ export class Browser {
         })()` }).catch(() => {}); // the page may navigate meanwhile
         await show(); // what was added on the way
         if (calm) calm = await settled(Math.min(still, 500));
+        else { // it never stands still, but the pictures that scrolling asked for can still arrive
+          const end = Date.now() + patience;
+          for (let since = Date.now(); Date.now() < end && Date.now() - since < 500; await wait(100)) if ([...requests.keys()].some((id) => !before.has(id))) since = Date.now();
+        }
       }
       const overlay = await on('Runtime.evaluate', { returnByValue: true, expression: "document.querySelector('vite-error-overlay')?.shadowRoot?.querySelector('.message-body')?.textContent || ''" });
       if (overlay.result.value) errors.push(overlay.result.value);
