@@ -1,6 +1,6 @@
 // Watches the project, takes the pictures and serves the timeline page.
 import { randomBytes } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { Browser } from './browser.js';
@@ -13,6 +13,7 @@ export class App {
     Object.assign(this, { root, url, port, quiet, settle, log, token: randomBytes(16).toString('hex'), queue: Promise.resolve() });
     this.store = new Store(root);
     this.browser = new Browser(bin, size);
+    this.address = join(this.store.dir, 'server.json'); // lets "vibelapse back" in another terminal find this one
   }
 
   async start() {
@@ -21,6 +22,7 @@ export class App {
     await new Promise((resolve, reject) => { this.server.once('error', reject).listen(this.port, '127.0.0.1', resolve); });
     this.port = this.server.address().port;
     await this.run(async () => { await this.store.init(); await this.record('Start'); });
+    await writeFile(this.address, JSON.stringify({ port: this.port, token: this.token }), { mode: 0o600 });
     this.loop();
   }
 
@@ -76,7 +78,7 @@ export class App {
     if (![`127.0.0.1:${this.port}`, `localhost:${this.port}`].includes(req.headers.host)) return send(res, 403, { error: 'Forbidden' });
     const { pathname } = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && pathname === '/') return send(res, 200, this.page, 'text/html; charset=utf-8');
-    if (req.method === 'GET' && pathname === '/api/list') return send(res, 200, { url: this.url, items: await this.list() });
+    if (req.method === 'GET' && pathname === '/api/list') return send(res, 200, { url: this.url, root: this.root, items: await this.list() });
     const shot = pathname.match(/^\/shot\/([0-9a-f]{40})\.jpg$/);
     if (req.method === 'GET' && shot) {
       const image = await readFile(join(this.store.shots, `${shot[1]}.jpg`)).catch(() => null);
@@ -97,6 +99,7 @@ export class App {
     clearTimeout(this.timer);
     this.wake?.();
     await this.queue;
+    await rm(this.address, { force: true });
     this.server?.close();
     this.server?.closeAllConnections();
     await this.browser.close();

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { App } from '../src/app.js';
 import { findBrowser } from '../src/browser.js';
+import { back as goBack, list as listText } from '../src/commands.js';
 
 const clean = (root) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 const until = async (check) => {
@@ -24,7 +25,7 @@ test('photographs each change, reports page errors and goes back', async (t) => 
   const site = createServer(async (_, res) => { res.setHeader('Content-Type', 'text/html'); res.end(await readFile(file)); });
   await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
   const app = new App({ root, url: `http://127.0.0.1:${site.address().port}`, bin: findBrowser(), port: 0, quiet: 300, settle: 100 });
-  t.after(async () => { await app.stop(); site.close(); site.closeAllConnections(); await clean(root); });
+  t.after(async () => { if (!app.stopped) await app.stop(); site.close(); site.closeAllConnections(); await clean(root); });
   await app.start();
   const base = `http://127.0.0.1:${app.port}`;
   const list = () => fetch(`${base}/api/list`).then((r) => r.json()).then((d) => d.items);
@@ -47,6 +48,19 @@ test('photographs each change, reports page errors and goes back', async (t) => 
   assert.equal((await back({ 'X-Vibelapse': app.token })).status, 200);
   assert.equal(await readFile(file, 'utf8'), '<h1>Good</h1>');
   assert.deepEqual((await ready(2)).errors, []);
+
+  // the same from a terminal, first through the running app, then without it
+  const text = await listText(root);
+  assert.match(text, /page error: Error: boom/);
+  assert.match(text, new RegExp(`${first.id.slice(0, 8)} .* Start`));
+  const second = (await list())[1];
+  assert.match(await goBack(root, second.id.slice(0, 8)), /Went back/);
+  assert.match(await readFile(file, 'utf8'), /Bad/);
+  assert.match((await ready(3)).errors[0], /boom/); // the running app photographed it
+  await assert.rejects(goBack(root, 'latest'), /Give the id/);
+  await app.stop();
+  await goBack(root, first.id.slice(0, 8));
+  assert.equal(await readFile(file, 'utf8'), '<h1>Good</h1>');
 });
 
 test('saves the code even when the site is down', async (t) => {
@@ -58,4 +72,14 @@ test('saves the code even when the site is down', async (t) => {
   const [first] = await app.list();
   assert.equal(first.picture, false);
   assert.match(first.missing, /Could not open/);
+
+  // a leftover address file may point at another project's vibelapse: its snapshots must not show up here
+  const other = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  t.after(() => clean(other));
+  const crashed = new App({ root: other });
+  await crashed.store.init();
+  await writeFile(join(other, 'b.txt'), '1');
+  const own = await crashed.store.save('Start');
+  await writeFile(crashed.address, JSON.stringify({ port: app.port, token: 'old' }));
+  assert.ok((await listText(other)).startsWith(own.slice(0, 8)));
 });
