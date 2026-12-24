@@ -2,7 +2,13 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { App } from './app.js';
+import { App, alive } from './app.js';
+
+/** True when a lock file belongs to a living process that has not answered yet. */
+async function starting(app) {
+  const pid = Number(await readFile(join(app.store.dir, 'lock'), 'utf8').catch(() => ''));
+  return Number.isInteger(pid) && pid > 0 && alive(pid);
+}
 
 /** The running vibelapse of this project, or null. */
 async function running(app) {
@@ -55,7 +61,10 @@ const problems = (s) => [
 /** Waits for the pictures of the newest change. Says only what needs a look, because every line costs an agent tokens. */
 export async function check(root, { json: asData = false } = {}) {
   const app = new App({ root }), live = await running(app);
-  if (!live) throw new Error('vibelapse is not running in this folder. Start it in the background: vibelapse http://localhost:3000 --no-open');
+  if (!live) {
+    if (await starting(app)) throw new Error('vibelapse is still starting in this folder. Try again in a moment.');
+    throw new Error('vibelapse is not running in this folder. Start it in the background: vibelapse http://localhost:3000 --no-open');
+  }
   const s = await live.call('/api/check'), bad = problems(s), ok = !bad.length && !s.missing;
   if (asData) return { ok, text: JSON.stringify(json(app, s), null, 1) };
   const all = pictures(app, s), look = all.filter((p) => p.changed !== 0), old = s.errors.length - s.new_errors.length;
@@ -73,7 +82,10 @@ export async function check(root, { json: asData = false } = {}) {
 /** Ends the vibelapse that watches this folder, also one that was left behind without a window. */
 export async function stop(root) {
   const app = new App({ root }), live = await running(app);
-  if (!live) return 'vibelapse is not running in this folder.';
+  if (!live) {
+    if (await starting(app)) return 'vibelapse is still starting in this folder. Try again in a moment.';
+    return 'vibelapse is not running in this folder.';
+  }
   await live.call('/api/stop');
   for (let k = 0; k < 150 && existsSync(app.address); k++) await new Promise((r) => { setTimeout(r, 200); }); // it finishes the picture it is taking
   if (existsSync(app.address)) throw new Error('vibelapse is still busy. Try again in a moment.');

@@ -81,3 +81,33 @@ test('ends with "vibelapse stop", and on Windows also when the program that star
   starter.kill();
   await until(() => !existsSync(join(dir, 'lock')), 'it notices that its starter is gone');
 });
+
+test('check and stop say vibelapse is still starting when lock is held by a living process, and not running when stale', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vibelapse-')), dir = join(root, '.vibelapse');
+  const { mkdir } = await import('node:fs/promises');
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  await mkdir(dir, { recursive: true });
+
+  // Living process holding lock, no server.json yet
+  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  t.after(() => { try { sleeper.kill(); } catch {} });
+  await writeFile(join(dir, 'lock'), String(sleeper.pid));
+
+  const runCli = (cmd) => spawnSync(process.execPath, [cli, cmd, '--dir', root], { encoding: 'utf8' });
+  const startingCheck = runCli('check');
+  assert.equal(startingCheck.status, 1);
+  assert.match(startingCheck.stderr, /still starting.*try again in a moment/i);
+  const startingStop = runCli('stop');
+  assert.equal(startingStop.status, 0);
+  assert.match(startingStop.stdout, /still starting.*try again in a moment/i);
+
+  // Stale lock left behind after process is gone
+  sleeper.kill();
+  await new Promise((r) => sleeper.on('exit', r));
+  const staleCheck = runCli('check');
+  assert.equal(staleCheck.status, 1);
+  assert.match(staleCheck.stderr, /not running/);
+  const staleStop = runCli('stop');
+  assert.equal(staleStop.status, 0);
+  assert.match(staleStop.stdout, /not running/);
+});
