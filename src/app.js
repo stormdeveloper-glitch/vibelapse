@@ -56,6 +56,7 @@ export class App {
     let info;
     try {
       info = { errors: await this.browser.shoot(this.url, join(this.store.shots, `${id}.jpg`), this.settle) };
+      if (await this.store.tree() !== this.store.saved) info.mixed = true; // the picture may show newer code than this version
     } catch (e) {
       info = { errors: [], missing: e.message }; // the code is saved even when the site is down
     }

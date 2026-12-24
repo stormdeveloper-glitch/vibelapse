@@ -29,7 +29,9 @@ You need [Node.js](https://nodejs.org) 20 or newer, [Git](https://git-scm.com), 
 - **Pictures of every change.** It waits until the files stop changing, then saves the code and photographs the page.
 - **Then and now.** Drag the line to compare any version with the current one.
 - **Errors are marked.** If the page crashes or logs errors, the picture gets a red label.
+- **Light and dark.** The timeline follows your system.
 - **Go back safely.** The current version is saved first, so going back can be undone too.
+- **Spool keeps an eye on it.** A small roll of film walks along your timeline. When errors appear, it stands at the version where they started and points you to the last one without errors.
 - **Play.** Watch your site grow from the first version to the last.
 - **Any AI tool.** Claude Code, Cursor, Codex, Copilot or your own hands: it watches files, not the tool.
 - **No tokens.** vibelapse never calls an AI. Everything happens on your computer and nothing is uploaded.
