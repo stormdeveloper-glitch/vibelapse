@@ -28,7 +28,7 @@ Options:
   --first-screen   Photograph only the top of each page, not all of it
   --wait <seconds> Wait longer before each picture, for example for an intro
   --click          Also fill in forms and press buttons, and report what breaks.
-                   Nothing is sent: requests that could change data are held back
+                   Requests that send data are stopped, GET requests are not
   --skip <folder>  Leave a folder or file out of the snapshots, from now on
   --keep <number>  Pictures to keep, of the newest versions (default: 200)
   --port <number>  Port of the timeline page (default: 4900)

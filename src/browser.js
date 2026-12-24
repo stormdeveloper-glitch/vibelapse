@@ -165,7 +165,9 @@ export class Browser {
         // scroll through once, so that lazy pictures load and sections that appear on scroll are there
         await on('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
           for (let y = innerHeight; y < Math.min(document.documentElement.scrollHeight, ${TALLEST}); y += innerHeight) {
-            scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 120));
+            scrollTo({ top: y, behavior: 'instant' });
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // a busy page draws late, and what was never drawn is never loaded
+            await new Promise((r) => setTimeout(r, 120));
           }
           if (scrollY) { await new Promise((r) => setTimeout(r, 800)); scrollTo({ top: 0, behavior: 'instant' }); } // let the last section finish appearing
         })()` }).catch(() => {}); // the page may navigate meanwhile
@@ -190,7 +192,7 @@ export class Browser {
 
   /**
    * Fills in the forms and presses the buttons, and returns the errors that follow.
-   * Nothing is sent: requests that could change data are held back, so no order, message or deletion reaches a server.
+   * Requests that send data are held back. GET requests go through, so a button that changes something with GET does change it.
    */
   async press(url, { width = 1280, height = 800, wait: pause = 0, most = 20 } = {}) {
     await this.ready();
@@ -279,7 +281,8 @@ export class Browser {
     const exit = new Promise((r) => { this.proc.once('exit', r); });
     this.send('Browser.close').catch(() => {});
     await Promise.race([exit, wait(3000)]);
-    this.proc.kill();
+    if (!this.closed) this.proc.kill('SIGKILL');
+    await exit; // or the next picture would be asked from a browser that is about to end
   }
 
   async close() {

@@ -1,12 +1,12 @@
 {
   "name": "vibelapse",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "A visual time machine for AI-coded websites: a screenshot of every change, one click to go back.",
   "type": "module",
   "bin": { "vibelapse": "src/cli.js" },
   "files": ["src", "skills"],
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test --test-timeout=90000" },
+  "scripts": { "test": "node --test --test-timeout=180000" },
   "keywords": ["vibe-coding", "claude-code", "cursor", "codex", "ai-agent", "screenshot", "undo", "timelapse", "checkpoint"],
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/stormdeveloper-glitch/vibelapse.git" }

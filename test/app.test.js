@@ -144,7 +144,8 @@ test('takes the missing picture when the site is back', async (t) => {
   await listen(port);
   await app.browser.sleep(); // the browser also has to wake up again
   await app.retry();
-  assert.equal((await app.list())[0].picture, true);
+  const [{ picture, missing }] = await app.list();
+  assert.equal(picture, true, missing);
 });
 
 test('marks a picture when files changed while it was taken', async (t) => {
