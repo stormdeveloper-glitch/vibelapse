@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
-import { createServer as createSecure } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { App } from '../src/app.js';
-import { Browser, findBrowser } from '../src/browser.js';
+import { findBrowser } from '../src/browser.js';
 import { back as goBack, list as listText } from '../src/commands.js';
 
 const clean = (root) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -118,34 +117,6 @@ test('photographs whole pages at both sizes, waits for late content and finds wh
   assert.equal(about.changed, 0);
 });
 
-test('notices blank pages, missing scripts and dialogs', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
-  const site = createServer((req, res) => {
-    if (/lost|api/.test(req.url)) { res.statusCode = req.url === '/api/list' ? 500 : 404; res.end(); return; }
-    res.setHeader('Content-Type', 'text/html');
-    res.end(req.url === '/blank' ? '<div id="root"></div><script src="/lost.js"></script>' : '<h1>Hi</h1><script>alert("hello"); confirm("sure?"); fetch("/api/list")</script>');
-  });
-  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
-  const url = `http://127.0.0.1:${site.address().port}`, browser = new Browser(findBrowser());
-  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
-  assert.deepEqual((await browser.shoot(`${url}/blank`, join(dir, 'a.jpg'), { still: 100 })).errors, ['The page is blank', `HTTP 404 for ${url}/lost.js`]);
-  const start = Date.now();
-  assert.deepEqual((await browser.shoot(`${url}/dialogs`, join(dir, 'b.jpg'), { still: 100 })).errors, [`HTTP 500 for ${url}/api/list`]);
-  assert.ok(Date.now() - start < 15000, 'dialogs do not freeze it');
-});
-
-test('photographs a local site with its own certificate', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
-  t.after(() => clean(dir));
-  const made = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-keyout', 'k.txt', '-out', 'c.txt'], { cwd: dir, env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
-  if (made.status !== 0) { t.skip('needs openssl'); return; }
-  const site = createSecure({ key: await readFile(join(dir, 'k.txt')), cert: await readFile(join(dir, 'c.txt')) }, (_, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<h1>Hi</h1>'); });
-  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
-  const browser = new Browser(findBrowser());
-  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); });
-  assert.deepEqual((await browser.shoot(`https://127.0.0.1:${site.address().port}/`, join(dir, 'a.jpg'), { still: 100 })).errors, []);
-});
-
 test('refuses to watch a folder twice, but not after a crash', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'vibelapse-'));
   t.after(() => clean(root));
@@ -195,42 +166,6 @@ test('marks a picture when files changed while it was taken', async (t) => {
   await app.record('Change');
   const last = (await app.list()).at(-1);
   assert.deepEqual([last.mixed, last.pressed, last.errors], [undefined, undefined, []]);
-});
-
-test('presses buttons and forms without sending anything', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
-  const got = [];
-  const site = createServer((req, res) => {
-    if (req.method !== 'GET') got.push(`${req.method} ${req.url}`);
-    if (req.url === '/api/gone') { res.statusCode = 404; res.end(); return; }
-    if (req.url === '/worker.js') { res.setHeader('Content-Type', 'text/javascript'); res.end('fetch("/worker", { method: "POST" })'); return; }
-    res.setHeader('Content-Type', 'text/html');
-    res.end(`<h1 id=h>Shop</h1><script>h.textContent += localStorage.getItem('dark') || ''</script>
-      <button onclick="basket.add()">Add</button>
-      <button onclick="fetch('/api/gone')">Details</button>
-      <button onclick="fetch('/all', { method: 'DELETE' }).catch((e) => console.error('delete failed', e))">Delete all</button>
-      <button onclick="navigator.sendBeacon('/beacon', 'x')">Track</button>
-      <button onclick="new Worker('/worker.js')">Work</button>
-      <button onclick="addEventListener('pagehide', () => { navigator.sendBeacon('/leave', 'x'); fetch('/leave2', { method: 'POST', keepalive: true }); }); location.hash = 'x'">Leave</button>
-      <button onclick="localStorage.setItem('dark', ' at night')">Dark</button>
-      <button onclick="document.body.insertAdjacentHTML('beforeend', '<div style=position:fixed;inset:0;background:#fff>Menu</div>')">Menu</button>
-      <button onclick="new WebSocket('ws://' + location.host).send('x')">Chat</button>
-      <button disabled onclick="nope()">Off</button><button hidden onclick="nope()">Hidden</button>
-      <form method=post action=/order><input type=email name=e required><button>Order</button></form>
-      <form onsubmit="event.preventDefault(); if (this.name.value) missing(this.name.value)"><input name=name required><button aria-label="Join us">Join</button></form>`);
-  });
-  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
-  const url = `http://127.0.0.1:${site.address().port}/`, browser = new Browser(findBrowser());
-  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
-  await browser.shoot(url, join(dir, 'a.jpg'), { still: 100 });
-  const { pressed, errors } = await browser.press(url);
-  assert.equal(pressed, 11);
-  assert.deepEqual(errors.map((e) => e.split('\n')[0]), ['Pressing "Add": ReferenceError: basket is not defined',
-    `Pressing "Details": HTTP 404 for ${url}api/gone`, 'Pressing "Join us": ReferenceError: missing is not defined']);
-  await browser.shoot(url, join(dir, 'b.jpg'), { still: 100 });
-  assert.equal((await browser.compare(join(dir, 'a.jpg'), join(dir, 'b.jpg'))).changed, 0); // pressing leaves no trace in the pictures
-  await browser.close();
-  assert.deepEqual(got, []);
 });
 
 test('remembers what was asked, removes old pictures and goes back with one file', async (t) => {

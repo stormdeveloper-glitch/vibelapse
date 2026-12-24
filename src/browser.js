@@ -107,7 +107,7 @@ export class Browser {
       const load = new Promise((r) => { loaded = r; });
       const { errorText } = await on('Page.navigate', { url });
       if (errorText) throw Object.assign(new Error(`Could not open ${url} (${errorText})`), { down: true });
-      await Promise.race([load, wait(15000)]);
+      await Promise.race([load, new Promise((r) => { setTimeout(r, 15000).unref(); })]); // must not keep the program open
     };
     try {
       await Promise.all([on('Page.enable'), on('Runtime.enable'), on('Network.enable'),
