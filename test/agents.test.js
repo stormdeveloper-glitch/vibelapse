@@ -73,9 +73,10 @@ test('ends with "vibelapse stop", and on Windows also when the program that star
   assert.equal(first.exitCode, 0);
 
   if (process.platform !== 'win32') return;
-  const starter = spawn(process.env.ComSpec, ['/d', '/c', 'node', ...args], { stdio: 'ignore' });
-  await until(() => existsSync(join(dir, 'server.json')), 'it starts again');
-  await new Promise((r) => { setTimeout(r, 8000); }); // it looks up who started it
+  const starter = spawn(process.env.ComSpec, ['/d', '/c', 'node', ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  starter.stdout.on('data', (d) => { out += d; });
+  await until(() => out.includes('Timeline:'), 'it starts again'); // by then it knows who started it
   assert.ok(existsSync(join(dir, 'lock')));
   starter.kill();
   await until(() => !existsSync(join(dir, 'lock')), 'it notices that its starter is gone');
