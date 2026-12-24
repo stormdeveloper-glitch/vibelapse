@@ -13,7 +13,7 @@ Below, `vibelapse` means `npx --yes github:stormdeveloper-glitch/vibelapse`. Run
 
 ## 1. Know what "broken" looks like
 
-Run `vibelapse list` and open the newest picture. If the problem is not visible in it, ask the user what they see and on which page. vibelapse only photographs one page.
+Run `vibelapse list` and open the newest picture. If the problem is not visible in it, ask the user what they see and on which page. vibelapse only photographs the pages it was started with, at desktop and phone size.
 
 If there are no snapshots, say that vibelapse was not running, and look at the project's own Git history instead.
 
@@ -22,7 +22,8 @@ If there are no snapshots, say that vibelapse was not running, and look at the p
 Pictures cost tokens, so do not open them all:
 
 1. If a `page error` first appears at some snapshot, look at that one and the one before it.
-2. Otherwise open the picture in the middle of the list. If it is good, the problem came later. If it is bad, it came earlier. Repeat with the remaining half.
+2. Skip versions where nothing looks different, and suspect a large percentage.
+3. Otherwise open the picture in the middle of the list. If it is good, the problem came later. If it is bad, it came earlier. Repeat with the remaining half.
 
 Stop when you have two neighbours: the **last good** one and the **first bad** one.
 
@@ -51,7 +52,7 @@ If the user already asked for one of them, do that one.
 
 ## 6. Check
 
-Wait about 6 seconds, run `vibelapse list`, and open the newest picture. It should look like the last good one, with no new page errors. If vibelapse is not running there will be no new picture: start it, or ask the user to look.
+Wait about 15 seconds, run `vibelapse list`, and open the newest picture. It should look like the last good one, with no new page errors. If vibelapse is not running there will be no new picture: start it, or ask the user to look.
 
 If you went back and packages changed, run the project's install command.
 
