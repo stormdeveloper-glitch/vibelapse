@@ -16,10 +16,12 @@ Below, `vibelapse` means `npx --yes github:stormdeveloper-glitch/vibelapse`. Run
 Run `vibelapse list`. If it says there are no snapshots, or a new change does not appear, vibelapse is not running:
 
 1. Make sure the dev server is running, and note its address.
-2. Start `vibelapse http://localhost:3000 --no-open` with the right address, plus other pages you will work on (`about pricing`), **as a background process**. It does not exit by itself.
+2. Start `vibelapse http://localhost:3000 --no-open` with the right address, plus other pages you will work on (`about pricing`), **as a background process**. It does not exit by itself. If you will work on buttons or forms, add `--click`: it presses them after each change, reports errors, and sends nothing.
 3. Tell the user the timeline is at http://localhost:4900.
 
 Start it before your first edit, so there is a version to go back to.
+
+Before the first edit of each request, run `vibelapse note "<the request in a few words>"`. The timeline then shows which request led to which change. Leave out passwords and private data. Skip this if the project's Claude Code settings already have a hook for it.
 
 ## 2. After each finished change
 
@@ -40,11 +42,11 @@ Pictures cost tokens. Look once per finished change, not after every small edit,
 
 `vibelapse back <id>` returns **every** project file to that snapshot, including edits the user made by hand. Ask the user first, and say which snapshot and which files. The current version is saved before going back, so it can be undone the same way.
 
-To undo one small mistake, edit the file instead.
+`vibelapse back <id> <file or folder>` returns only what you name. To undo one small mistake, edit the file instead.
 
 ## Know the limits
 
-- It sees only the pages it was started with, and it does not click. Test buttons and forms yourself.
+- It sees only the pages it was started with. Without `--click` it presses nothing. With it, buttons that do nothing or do the wrong thing still go unnoticed, so test what you built.
 - Pages behind a login show the login screen.
 - Ignored files, common secret files, databases and `node_modules` are not saved.
 - It does not replace commits, tests, or checking clicks and forms.

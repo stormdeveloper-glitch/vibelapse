@@ -2,7 +2,7 @@
 
 **A visual time machine for AI-coded websites.** It takes a screenshot of your site after every change your AI makes. When something breaks, look through the pictures, find the moment it still looked right, and go back with one click.
 
-![vibelapse timeline: comparing a good version with a broken one, then going back](docs/demo.gif)
+![vibelapse timeline: a pressed button reports an error, the last good version is compared with it and brought back](docs/demo.gif)
 
 You ask the AI to fix a button. The button is fixed, but the page is broken, and you notice five prompts later. Which change did it? You should not have to read code to find out.
 
@@ -29,9 +29,11 @@ You need [Node.js](https://nodejs.org) 20 or newer, [Git](https://git-scm.com), 
 - **Pictures of every change.** It waits until the files stop changing, saves the code, waits until the page is still, and photographs all of it, at desktop and phone size.
 - **It finds the difference for you.** Each version shows how much of the page looks different, with boxes around the places that changed.
 - **Then and now.** Drag the line to compare any version with the current one.
+- **It can press your buttons.** Start it with `--click`, and it also fills in the forms and presses the buttons after each change, and reports what breaks. Nothing is sent: orders, messages and deletions are stopped before they reach a server.
+- **It knows what you asked.** Each version can show the request that led to it. [Set it up](#show-what-you-asked) once.
 - **Errors are marked.** A crash, a logged error, a missing file, a failed request or a blank page gives the picture a red label.
 - **Light and dark.** The timeline follows your system.
-- **Go back safely.** The current version is saved first, so going back can be undone too. It is all or nothing: if one file cannot be replaced, no file is. Files that are not in the snapshots are never overwritten or deleted.
+- **Go back safely.** The current version is saved first, so going back can be undone too. It is all or nothing: if one file cannot be replaced, no file is. Files that are not in the snapshots are never overwritten or deleted. You can also bring back a single file.
 - **Spool keeps an eye on it.** A small roll of film walks along your timeline. When errors appear, it stands at the version where they started and points you to the last one without errors.
 - **Play.** Watch your site grow from the first version to the last.
 - **Any AI tool.** Claude Code, Cursor, Codex, Copilot or your own hands: it watches files, not the tool.
@@ -61,7 +63,26 @@ The skills use two commands. You can use them too:
 ```sh
 npx github:stormdeveloper-glitch/vibelapse list
 npx github:stormdeveloper-glitch/vibelapse back <id>
+npx github:stormdeveloper-glitch/vibelapse back <id> src/header.css
 ```
+
+The last one brings back only the files or folders you name.
+
+## Show what you asked
+
+"Which of my prompts broke it?" is easier to answer when the timeline shows your prompts. The skill above lets your agent note them. In Claude Code a hook can do it without using tokens. Put this in `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "npx --yes github:stormdeveloper-glitch/vibelapse note" }] }
+    ]
+  }
+}
+```
+
+With any other tool, run `vibelapse note "make the button blue"` yourself. A note counts for the changes of the next hour, or until the next note. The first 500 characters are kept in `.vibelapse` on your computer and are sent nowhere, but do not put passwords in prompts.
 
 ## Options
 
@@ -72,6 +93,9 @@ npx github:stormdeveloper-glitch/vibelapse back <id>
 | `--no-phone` | Skip the extra phone pictures (`390x844`) |
 | `--first-screen` | Photograph only the top of each page |
 | `--wait <seconds>` | Wait longer before each picture, for example for an intro that stands still |
+| `--click` | Also fill in forms and press buttons, up to 20 on each page. Nothing is sent |
+| `--skip <folder>` | Leave a folder or file out of the snapshots. Remembered in `.vibelapse/skip` |
+| `--keep <number>` | Keep the pictures of this many versions. Default: `200`. The code of older ones stays |
 | `--port <number>` | Port of the timeline. Default: `4900` |
 | `--no-open` | Do not open the timeline in your browser |
 
@@ -87,24 +111,25 @@ These are **not** saved, so going back does not change them either:
 - common secret files, such as `.env`, `*.pem`, `*.key`, `*.p12`, `id_rsa`, `.npmrc`, `credentials.json` and service account keys. A secret under another name **is** saved unless your `.gitignore` lists it
 - databases: `*.db`, `*.sqlite`
 - `node_modules`, `dist`, `build` and similar folders
+- files larger than 20 MB, and what you leave out with `--skip`. vibelapse names the large ones
 
-Version 0.1 could store some of these secrets. If you used it, delete the `.vibelapse` folder once.
+Version 0.1 could store some of these secrets. This version removes them from the old snapshots by itself when it starts, and tells you which. The pictures and the rest of the code stay.
 
 The timeline is only reachable from your own computer.
 
 ## Limits
 
-- It sees only the pages you name, and it does not click. A broken button, menu or form can still look fine.
+- It sees only the pages you name.
+- `--click` finds buttons that cause an error, not buttons that do nothing or do the wrong thing. It does not press what appears only after a press, such as buttons inside a menu.
+- `--click` stops requests that send data (POST, PUT, DELETE and so on) and WebSocket messages. A plain GET request goes through, so do not use it on a site where opening an address deletes something. WebSocket messages from workers or frames are not stopped.
 - Pages longer than 10,000 pixels are cut there.
 - Animations are photographed in their "reduced motion" form, so that they do not look like changes. A page that never stops moving is marked.
 - A 401 answer is not reported, because most sites use it to find out that nobody is signed in.
-- A version takes a few seconds per page and size, about 10 on a heavy page.
-- Old pictures are not cleaned up yet.
+- A version takes a few seconds per page and size, about 6 on a heavy page. `--click` adds up to 15 on a page with many buttons.
 - It opens the page in a fresh browser, so pages behind a login show the login screen.
-- It does not record which prompt caused a change.
 - If packages changed between two versions, run your install command after going back. vibelapse reminds you.
 - Folders that contain their own Git repository are not saved. vibelapse tells you which.
-- It checks files once a second. Very large projects may feel this.
+- The first snapshot of a very large project takes a while: about 10 seconds for 3,000 files on our Windows computer. After that it checks for changes once a second, or less often if a check is slow.
 
 It is not a replacement for Git or backups. Keep committing your work.
 

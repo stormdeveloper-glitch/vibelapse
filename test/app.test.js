@@ -188,4 +188,69 @@ test('marks a picture when files changed while it was taken', async (t) => {
   app.browser.shoot = async () => { await writeFile(join(root, 'a.txt'), '333'); return { errors: [] }; };
   await app.record('Change');
   assert.deepEqual((await app.list()).map((s) => !!s.mixed), [false, true]);
+  // what breaks while the buttons are pressed may belong to the next version
+  app.press = true;
+  app.browser.shoot = async () => ({ errors: [] });
+  app.browser.press = async () => { await writeFile(join(root, 'a.txt'), '55555'); return { pressed: 1, left: 0, errors: ['late'] }; };
+  await app.record('Change');
+  const last = (await app.list()).at(-1);
+  assert.deepEqual([last.mixed, last.pressed, last.errors], [undefined, undefined, []]);
+});
+
+test('presses buttons and forms without sending anything', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  const got = [];
+  const site = createServer((req, res) => {
+    if (req.method !== 'GET') got.push(`${req.method} ${req.url}`);
+    if (req.url === '/api/gone') { res.statusCode = 404; res.end(); return; }
+    if (req.url === '/worker.js') { res.setHeader('Content-Type', 'text/javascript'); res.end('fetch("/worker", { method: "POST" })'); return; }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<h1 id=h>Shop</h1><script>h.textContent += localStorage.getItem('dark') || ''</script>
+      <button onclick="basket.add()">Add</button>
+      <button onclick="fetch('/api/gone')">Details</button>
+      <button onclick="fetch('/all', { method: 'DELETE' }).catch((e) => console.error('delete failed', e))">Delete all</button>
+      <button onclick="navigator.sendBeacon('/beacon', 'x')">Track</button>
+      <button onclick="new Worker('/worker.js')">Work</button>
+      <button onclick="addEventListener('pagehide', () => { navigator.sendBeacon('/leave', 'x'); fetch('/leave2', { method: 'POST', keepalive: true }); }); location.hash = 'x'">Leave</button>
+      <button onclick="localStorage.setItem('dark', ' at night')">Dark</button>
+      <button onclick="document.body.insertAdjacentHTML('beforeend', '<div style=position:fixed;inset:0;background:#fff>Menu</div>')">Menu</button>
+      <button onclick="new WebSocket('ws://' + location.host).send('x')">Chat</button>
+      <button disabled onclick="nope()">Off</button><button hidden onclick="nope()">Hidden</button>
+      <form method=post action=/order><input type=email name=e required><button>Order</button></form>
+      <form onsubmit="event.preventDefault(); if (this.name.value) missing(this.name.value)"><input name=name required><button aria-label="Join us">Join</button></form>`);
+  });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  const url = `http://127.0.0.1:${site.address().port}/`, browser = new Browser(findBrowser());
+  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
+  await browser.shoot(url, join(dir, 'a.jpg'), { still: 100 });
+  const { pressed, errors } = await browser.press(url);
+  assert.equal(pressed, 11);
+  assert.deepEqual(errors.map((e) => e.split('\n')[0]), ['Pressing "Add": ReferenceError: basket is not defined',
+    `Pressing "Details": HTTP 404 for ${url}api/gone`, 'Pressing "Join us": ReferenceError: missing is not defined']);
+  await browser.shoot(url, join(dir, 'b.jpg'), { still: 100 });
+  assert.equal((await browser.compare(join(dir, 'a.jpg'), join(dir, 'b.jpg'))).changed, 0); // pressing leaves no trace in the pictures
+  await browser.close();
+  assert.deepEqual(got, []);
+});
+
+test('remembers what was asked, removes old pictures and goes back with one file', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  t.after(() => clean(root));
+  for (const f of ['a.txt', 'b.txt']) await writeFile(join(root, f), '1');
+  const app = new App({ root, url: 'http://127.0.0.1:59999', keep: 1 });
+  await app.store.init();
+  app.browser.shoot = async (_, file) => { await writeFile(file, 'picture'); return { errors: [] }; };
+  app.measure = async () => {};
+  await app.record('Start');
+  const hook = spawnSync(process.execPath, [new URL('../src/cli.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'note', '--dir', root], { input: JSON.stringify({ prompt: 'Make it\nblue \x01' }), encoding: 'utf8' });
+  assert.equal(hook.stdout + hook.stderr, '');
+  for (const f of ['a.txt', 'b.txt']) await writeFile(join(root, f), '22');
+  await app.record('Change');
+  const [first, second] = await app.list();
+  assert.deepEqual([first.asked, second.asked], ['', 'Make it\nblue']);
+  assert.deepEqual([first.picture, second.picture], [false, true]);
+  assert.match(await listText(root), /asked for: Make it blue/);
+  assert.match(await goBack(root, first.id, [join(root, 'a.txt')]), /Files changed: a\.txt\n/);
+  assert.equal(await readFile(join(root, 'b.txt'), 'utf8'), '22');
+  await assert.rejects(goBack(root, first.id, ['../x']), /inside the project/);
 });

@@ -27,6 +27,13 @@ export class Browser {
     Object.assign(this, { bin, next: 1, calls: new Map(), listeners: new Set() });
   }
 
+  /** Starts the browser if it is not running, once, even for several pictures at the same time. */
+  async ready() {
+    if (this.proc && !this.closed && !this.opening) return;
+    this.opening ||= this.open().finally(() => { this.opening = null; });
+    await this.opening;
+  }
+
   async open() {
     this.profile ||= await mkdtemp(join(tmpdir(), 'vibelapse-'));
     this.closed = false;
@@ -68,18 +75,14 @@ export class Browser {
     });
   }
 
-  /**
-   * Saves a picture of the page once it has stopped changing, and returns the errors the page reported.
-   * `wait` is an extra pause in ms, `still` is how long nothing may change, `patience` is when to give up on a page that keeps moving.
-   */
-  async shoot(url, file, { width = 1280, height = 800, full = true, wait: pause = 0, still = 1200, patience = 8000 } = {}) {
-    if (!this.proc || this.closed) await this.open();
-    const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' });
+  /** Opens the address in a tab of its own, listens for errors, and closes the tab after `use`. */
+  async tab(url, { width = 1280, height = 800, browserContextId }, use) {
+    await this.ready();
+    const { targetId } = await this.send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true });
     const on = (method, params) => this.send(method, params, sessionId);
     const errors = [], requests = new Map();
-    let loaded;
-    const load = new Promise((r) => { loaded = r; });
+    let loaded = () => {};
     const listen = ({ method, params, sessionId: from }) => {
       if (from !== sessionId) return;
       if (method === 'Page.loadEventFired') loaded();
@@ -100,24 +103,41 @@ export class Browser {
       if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') requests.delete(params.requestId);
     };
     this.listeners.add(listen);
+    const go = async () => {
+      const load = new Promise((r) => { loaded = r; });
+      const { errorText } = await on('Page.navigate', { url });
+      if (errorText) throw Object.assign(new Error(`Could not open ${url} (${errorText})`), { down: true });
+      await Promise.race([load, wait(15000)]);
+    };
     try {
       await Promise.all([on('Page.enable'), on('Runtime.enable'), on('Network.enable'),
         on('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 }),
         on('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })]); // decoration that never stops would look like a change every time
       if (LOCAL.test(new URL(url).hostname)) await on('Security.setIgnoreCertificateErrors', { ignore: true }); // local HTTPS signs its own certificate
-      const { errorText } = await on('Page.navigate', { url });
-      if (errorText) throw Object.assign(new Error(`Could not open ${url} (${errorText})`), { down: true });
-      await Promise.race([load, wait(15000)]);
+      return await use({ on, go, errors, requests, sessionId });
+    } finally {
+      this.listeners.delete(listen);
+      await this.send('Target.closeTarget', { targetId }).catch(() => {});
+    }
+  }
+
+  /**
+   * Saves a picture of the page once it has stopped changing, and returns the errors the page reported.
+   * `wait` is an extra pause in ms, `still` is how long nothing may change, `patience` is when to give up on a page that keeps moving.
+   */
+  shoot(url, file, { width = 1280, height = 800, full = true, wait: pause = 0, still = 1200, patience = 8000 } = {}) {
+    return this.tab(url, { width, height }, async ({ on, go, errors, requests }) => {
+      await go();
       await wait(pause);
-      const settled = async () => { // nothing on its way and the same picture for a while
+      const settled = async (still) => { // nothing on its way and the same picture for a while
         const end = Date.now() + patience;
-        for (let last = '', since = 0; Date.now() < end; await wait(Math.min(still, 300))) {
-          const { data } = await on('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 0.25 } });
+        for (let last = '', since = 0; Date.now() < end; await wait(Math.min(still, 100))) {
+          const { data } = await on('Page.captureScreenshot', { format: 'jpeg', quality: 50 }); // without `clip`, which makes it 15 times slower
           if (data !== last || requests.size) { last = data; since = Date.now(); } else if (Date.now() - since >= still) return true;
         }
         return false;
       };
-      let calm = await settled();
+      let calm = await settled(still);
       if (full) { // scroll through once, so that lazy pictures load and sections that appear on scroll are there
         await on('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
           for (let y = innerHeight; y < Math.min(document.documentElement.scrollHeight, ${TALLEST}); y += innerHeight) {
@@ -125,7 +145,7 @@ export class Browser {
           }
           if (scrollY) { await new Promise((r) => setTimeout(r, 800)); scrollTo({ top: 0, behavior: 'instant' }); } // let the last section finish appearing
         })()` }).catch(() => {}); // the page may navigate meanwhile
-        if (calm) calm = await settled();
+        if (calm) calm = await settled(Math.min(still, 500));
       }
       const overlay = await on('Runtime.evaluate', { returnByValue: true, expression: "document.querySelector('vite-error-overlay')?.shadowRoot?.querySelector('.message-body')?.textContent || ''" });
       if (overlay.result.value) errors.push(overlay.result.value);
@@ -136,15 +156,82 @@ export class Browser {
       const { data } = await on('Page.captureScreenshot', { format: 'jpeg', quality: 82, clip, captureBeyondViewport: full });
       await writeFile(file, Buffer.from(data, 'base64'));
       return { errors: [...new Set(errors.map((e) => String(e).slice(0, 300)))].slice(0, 10), moving: !calm, screen: screen.clientHeight };
-    } finally {
-      this.listeners.delete(listen);
-      await this.send('Target.closeTarget', { targetId }).catch(() => {});
-    }
+    });
+  }
+
+  /**
+   * Fills in the forms and presses the buttons, and returns the errors that follow.
+   * Nothing is sent: requests that could change data are held back, so no order, message or deletion reaches a server.
+   */
+  async press(url, { width = 1280, height = 800, wait: pause = 0, most = 20 } = {}) {
+    await this.ready();
+    const { browserContextId } = await this.send('Target.createBrowserContext'); // what the buttons store must not show up in the pictures
+    return this.tab(url, { width, height, browserContextId }, async ({ on, go, errors, requests, sessionId }) => {
+      let sent = false, moved = false, armed = true, end;
+      const inside = new Set([sessionId]); // the page and its workers and frames
+      const guard = (session) => this.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, session);
+      const stop = () => { if (!sent) end = errors.length; sent = true; }; // errors after this are only about the missing answer
+      const hold = ({ method, params, sessionId: from }) => {
+        if (!inside.has(from)) return;
+        const say = (m, p) => this.send(m, p, from).catch(() => {});
+        if (method === 'Target.attachedToTarget') {
+          const child = params.sessionId;
+          inside.add(child);
+          this.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, child).catch(() => {});
+          guard(child).catch(() => {}).then(() => this.send('Runtime.runIfWaitingForDebugger', {}, child)).catch(() => {});
+        }
+        if (method === 'Fetch.requestPaused') {
+          if (['GET', 'HEAD', 'OPTIONS'].includes(params.request.method)) say('Fetch.continueRequest', { requestId: params.requestId });
+          else if (!armed) say('Fetch.continueRequest', { requestId: params.requestId }); // the page does this on every visit
+          else { // stopped at once, because Chrome lets waiting requests go when the tab closes
+            stop();
+            say('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Aborted' });
+          }
+        }
+        if (method === 'Runtime.bindingCalled' && params.name === 'vibelapseSent') stop();
+        if (method === 'Page.frameRequestedNavigation' || method === 'Page.navigatedWithinDocument') moved = true;
+      };
+      this.listeners.add(hold);
+      try {
+        await guard(sessionId);
+        await on('Network.setBypassServiceWorker', { bypass: true }); // its requests would not pass through here
+        await on('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+        await on('Runtime.addBinding', { name: 'vibelapseSent' });
+        const run = async (code) => (await on('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: code })).result.value;
+        const fresh = async () => {
+          await on('Page.navigate', { url: 'about:blank' }); // still guarded, so nothing is sent on the way out
+          await on('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'all' });
+          await on('Network.clearBrowserCookies');
+          armed = sent = moved = false;
+          await go();
+          await wait(pause + 300);
+          for (let k = 0; requests.size && k < 30; k++) await wait(100);
+          armed = true;
+          return run(`(${prepare})()`);
+        };
+        let names = await fresh(), clean = true, pressed = 0;
+        const found = [], total = Math.min(names.length, most);
+        for (let n = 0; n < total; n++) {
+          let at = await run(`vibelapseFind(${n})`).catch(() => null);
+          if (!at && !clean) { names = await fresh(); clean = true; at = await run(`vibelapseFind(${n})`).catch(() => null); }
+          if (!at) continue; // hidden or covered from the start
+          const name = names[n], before = errors.length;
+          sent = moved = false; end = undefined;
+          for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await on('Input.dispatchMouseEvent', { type, ...at, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+          for (let k = 0; k < 6 && !sent; k++) await wait(50);
+          pressed++;
+          clean = false;
+          for (const e of errors.slice(before, end)) if (!errors.slice(0, before).includes(e)) found.push(`Pressing "${name}": ${String(e).slice(0, 260)}`);
+          if ((sent || moved) && n + 1 < total) { names = await fresh(); clean = true; }
+        }
+        return { pressed, left: names.length - total, errors: [...new Set(found)].slice(0, 10) };
+      } finally { this.listeners.delete(hold); }
+    }).finally(() => this.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {}));
   }
 
   /** How much two pictures differ: the share in percent and the boxes [x, y, width, height] around the differences. */
   async compare(before, after) {
-    if (!this.proc || this.closed) await this.open();
+    await this.ready();
     const [a, b] = await Promise.all([before, after].map(async (f) => `data:image/jpeg;base64,${await readFile(f, 'base64')}`));
     const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' });
     try {
@@ -170,6 +257,33 @@ export class Browser {
     await this.sleep();
     if (this.profile) await rm(this.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
+}
+
+/** Runs inside the page: fills in the empty fields, stops WebSocket messages and pop-up windows, and lists what can be pressed. */
+function prepare() {
+  WebSocket.prototype.send = () => window.vibelapseSent('');
+  if (window.WebTransport) window.WebTransport = undefined;
+  window.open = () => null;
+  const sample = { email: 'test@example.com', password: 'Test-12345', number: '1', tel: '+12025550123', url: 'https://example.com', date: '2030-01-15', time: '12:00', month: '2030-01', week: '2030-W03', 'datetime-local': '2030-01-15T12:00', text: 'Test', search: 'Test' };
+  for (const e of document.querySelectorAll('input, textarea, select')) {
+    if (e.disabled || e.readOnly) continue;
+    if (e.type === 'checkbox') { if (e.required && !e.checked) e.click(); continue; }
+    const value = e.tagName === 'SELECT' ? [...e.options].find((o) => o.value && !o.disabled)?.value : e.tagName === 'TEXTAREA' ? 'Test' : e.type === 'number' && e.min ? e.min : sample[e.type];
+    if (e.value || !value) continue;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, value); // React only notices the original setter
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const all = [...document.querySelectorAll('button, [role=button], [role=tab], summary, input[type=submit], input[type=button], a[href^="#"]')]
+    .filter((e) => !e.disabled && e.getAttribute('aria-disabled') !== 'true' && e.checkVisibility({ visibilityProperty: true }));
+  window.vibelapseFind = (n) => { // where to press, or nothing if something else is in the way
+    const e = all[n];
+    if (!e?.isConnected) return null;
+    e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2, top = document.elementFromPoint(x, y);
+    return b.width && top && (e.contains(top) || top.contains(e)) ? { x, y } : null;
+  };
+  return all.map((e) => (e.getAttribute('aria-label') || e.innerText || e.value || e.title || e.id || 'button without a name').trim().replace(/\s+/g, ' ').slice(0, 40));
 }
 
 /** Runs inside the browser, which already knows how to read pictures. Compares squares of 16 pixels, so small JPEG noise does not count. */

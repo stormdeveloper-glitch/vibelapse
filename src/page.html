@@ -33,7 +33,7 @@ main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px
 #pair i { position: absolute; inset: 0 auto 0 var(--at); width: 3px; margin-left: -1.5px; background: var(--edge); pointer-events: none; }
 #marks { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--at)) 0 0); pointer-events: none; }
 #pair.solo #marks { clip-path: none; }
-#marks span { position: absolute; outline: 2px solid #d6249f; background: #d6249f1f; }
+#marks span { position: absolute; outline: 2px solid #d6249f; background: #d6249f0f; }
 #look { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
 #look select { font: inherit; color: inherit; background: var(--glass); border: 1.5px solid var(--line); border-radius: 7px; padding: 6px 8px; max-width: 260px; }
 #pair input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
@@ -55,6 +55,10 @@ aside ul { margin: 0; padding: 0; list-style: none; font: 13px/1.6 ui-monospace,
 .frame[aria-current=true] img, .frame:hover img { opacity: 1; }
 .frame[aria-current=true] div { outline: 3px solid var(--edge); }
 .frame > span { display: flex; justify-content: space-between; }
+.frame .asked { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d9d2c0; }
+#files li { display: flex; justify-content: space-between; gap: 8px; }
+#files button { flex: none; align-self: start; border: 0; padding: 0; background: none; color: inherit; font: 600 12px/1.8 system-ui, sans-serif; text-decoration: underline; }
+#asked { color: var(--ink); overflow-wrap: anywhere; }
 .frame b { position: absolute; right: 6px; bottom: 6px; background: var(--bad); color: var(--glass); padding: 0 7px; border-radius: 3px; font-weight: 600; }
 dialog { border: 0; border-radius: 10px; padding: 24px; max-width: 430px; background: var(--glass); color: var(--ink); }
 dialog::backdrop { background: #161512a6; }
@@ -116,7 +120,7 @@ dialog form { display: flex; gap: 10px; justify-content: flex-end; }
     <figure id="shown" hidden><figcaption><span id="left"></span><span id="right">Now</span></figcaption><div id="pair"><img id="then" alt=""><img id="now" alt="The site now"><div id="marks"></div><i></i><input type="range" min="0" max="100" value="50" aria-label="Compare then and now"></div></figure>
     <p id="none"></p>
   </section>
-  <aside><h2 id="title"></h2><p id="when"></p><p id="mixed" hidden>Files changed while this picture was taken, so it may show the next version.</p><p id="moving" hidden>This page never stopped moving, so part of the difference may be animation.</p><div id="looks" hidden><h3>Looks different from the version before</h3><ul id="seen"></ul></div><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
+  <aside><h2 id="title"></h2><p id="when"></p><p id="asked" hidden></p><p id="mixed" hidden>Files changed while this picture was taken, so it may show the next version.</p><p id="moving" hidden>This page never stopped moving, so part of the difference may be animation.</p><div id="looks" hidden><h3>Looks different from the version before</h3><ul id="seen"></ul></div><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
 </main>
 <div id="ledge">
   <svg id="spool" viewBox="0 0 94 89" data-mood="asleep" aria-hidden="true">
@@ -136,7 +140,7 @@ dialog form { display: flex; gap: 10px; justify-content: flex-end; }
   <div id="say"><p id="words" role="status"></p><button class="btn" id="show" hidden></button></div>
 </div>
 <nav id="strip" aria-label="Timeline"></nav>
-<dialog id="ask"><h2>Go back to this version?</h2><p>Your files will return to how they were at <b id="askTime"></b>. The current version is saved first, so you can come back to it.</p>
+<dialog id="ask"><h2>Go back to this version?</h2><p><span id="askWhat"></span> at <b id="askTime"></b>. The current version is saved first, so you can come back to it.</p>
   <form method="dialog"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes">Go back</button></form></dialog>
 <script>
 const TOKEN = '__TOKEN__';
@@ -229,6 +233,8 @@ function draw() {
   $('back').disabled = s === items.at(-1);
   $('title').textContent = `Version ${nr(s)}${s.label === 'Change' ? '' : `: ${s.label.toLowerCase()}`}`;
   $('when').textContent = `${new Date(s.time).toLocaleDateString([], { day: 'numeric', month: 'long' })}, ${clock(s.time)}`;
+  $('asked').hidden = !s.asked;
+  $('asked').textContent = `You asked: ${s.asked}`;
   $('mixed').hidden = !s.mixed;
   const compared = (s.views || []).filter((v) => v.changed !== undefined);
   $('moving').hidden = !compared.some((v) => v.moving && v.changed);
@@ -237,7 +243,8 @@ function draw() {
   $('problems').hidden = !s.errors?.length;
   $('errors').replaceChildren(...(s.errors || []).map((e) => el('li', { textContent: e })));
   $('count').textContent = `${many(s.count, 'file')} changed`;
-  $('files').replaceChildren(...s.files.map((f) => el('li', { textContent: f })), ...(s.count > s.files.length ? [el('li', { textContent: `and ${s.count - s.files.length} more` })] : []));
+  $('files').replaceChildren(...s.files.map((f) => el('li', {}, el('span', { textContent: f }),
+    ...(s === items.at(-1) ? [] : [el('button', { textContent: 'Only this', title: `Go back with ${f} only`, onclick: () => { halt(); confirm(s, f); } })]))), ...(s.count > s.files.length ? [el('li', { textContent: `and ${s.count - s.files.length} more` })] : []));
   for (const f of $('strip').children) f.setAttribute('aria-current', f.dataset.id === s.id);
 }
 function choices() { // the pages and sizes there are pictures of, newest version first
@@ -267,6 +274,7 @@ function strip(old) {
     const pic = el('div', {}, has(s) ? el('img', { src: shot(s), alt: '', loading: 'lazy' }) : s.waiting ? '…' : 'no picture');
     if (s.errors?.length) pic.append(el('b', { textContent: many(s.errors.length, 'error') }));
     const f = el('button', { className: old.length && !old.some((o) => o.id === s.id) ? 'frame new' : 'frame', onclick: () => { halt(); pick(s.id); } }, pic, el('span', {}, el('span', { textContent: `${k + 1}${most(s)?.changed ? ` · ${most(s).changed}%` : ''}` }), el('span', { textContent: clock(s.time) })));
+    if (s.asked && s.asked !== items[k - 1]?.asked) f.append(el('span', { className: 'asked', textContent: s.asked, title: s.asked })); // once for all versions of the same request
     f.dataset.id = s.id;
     f.setAttribute('aria-label', `Version ${k + 1}, ${clock(s.time)}${s.errors?.length ? `, ${many(s.errors.length, 'error')}` : ''}`);
     return f;
@@ -306,16 +314,17 @@ function fit() { // keeps the picture's shape inside the free space
 }
 $('then').onload = $('now').onload = fit;
 new ResizeObserver(() => { fit(); talk(); }).observe($('view'));
-let target;
-$('back').onclick = () => { halt(); target = current(); $('askTime').textContent = clock(target.time); $('ask').returnValue = ''; $('ask').showModal(); };
+let target, only;
+$('back').onclick = () => { halt(); confirm(current()); };
+function confirm(s, file) { target = s; only = file; $('askWhat').textContent = file ? `${file} will return to how it was` : 'Your files will return to how they were'; $('askTime').textContent = clock(target.time); $('ask').returnValue = ''; $('ask').showModal(); }
 $('ask').onclose = async () => {
   if ($('ask').returnValue !== 'yes') return;
   $('back').disabled = true;
   try {
-    const r = await fetch(`/api/back/${target.id}`, { method: 'POST', headers: { 'X-Vibelapse': TOKEN } });
+    const r = await fetch(`/api/back/${target.id}${only ? `?only=${encodeURIComponent(only)}` : ''}`, { method: 'POST', headers: { 'X-Vibelapse': TOKEN } });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    note(!d.id ? 'Your files already look like this version.'
+    note(!d.id ? only ? `${only} already looks like this version.` : 'Your files already look like this version.'
       : `We are back! ${many(d.changed.length, 'file')} changed.${d.kept?.length ? ` Left alone, because they are not in the snapshots: ${d.kept.slice(0, 3).join(', ')}${d.kept.length > 3 ? ` and ${d.kept.length - 3} more` : ''}.` : ''}${d.install ? ' Your packages changed too, so run your install command, for example npm install.' : ''}`, 'happy');
     picked = null;
     await load();
