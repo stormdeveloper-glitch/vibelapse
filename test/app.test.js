@@ -83,3 +83,17 @@ test('saves the code even when the site is down', async (t) => {
   await writeFile(crashed.address, JSON.stringify({ port: app.port, token: 'old' }));
   assert.ok((await listText(other)).startsWith(own.slice(0, 8)));
 });
+
+test('marks a picture when files changed while it was taken', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  t.after(() => clean(root));
+  await writeFile(join(root, 'a.txt'), '1');
+  const app = new App({ root });
+  await app.store.init();
+  app.browser.shoot = async () => [];
+  await app.record('Start');
+  await writeFile(join(root, 'a.txt'), '22');
+  app.browser.shoot = async () => { await writeFile(join(root, 'a.txt'), '333'); return []; };
+  await app.record('Change');
+  assert.deepEqual((await app.list()).map((s) => !!s.mixed), [false, true]);
+});

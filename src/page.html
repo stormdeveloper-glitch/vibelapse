@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>vibelapse</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23161512'/><path d='M20 8l-10 8 10 8z' fill='%23ffb22e'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='12' width='8' height='6' fill='%23888'/><rect x='5' y='6' width='22' height='21' fill='%232b9a92'/><rect x='3' y='4' width='26' height='5' rx='2'/><rect x='3' y='25' width='26' height='5' rx='2'/><circle cx='12' cy='16' r='3.500' fill='%23fff'/><circle cx='20' cy='16' r='3.500' fill='%23fff'/><circle cx='12' cy='16' r='1.700'/><circle cx='20' cy='16' r='1.700'/></svg>">
 <style>
 /* A photographer's light table: pictures on the glass, a strip of film underneath. */
-:root { --glass: #eef1ea; --ink: #1b1c18; --soft: #5d6158; --film: #161512; --edge: #ffb22e; --bad: #c8321f; --line: #cfd4c8; }
+:root { --glass: #eef1ea; --ink: #1b1c18; --soft: #5d6158; --film: #161512; --edge: #ffb22e; --bad: #c8321f; --line: #cfd4c8; --spool: #2b9a92; --hole: #eef1ea; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --glass: #211e1a; --ink: #f3ede0; --soft: #aca393; --film: #0e0d0b; --bad: #ff8068; --line: #3b362e; --spool: #45b8ae; --hole: #5b5448; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--glass); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; background: var(--glass); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
 button { font: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--edge); outline-offset: 2px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 14px 22px; }
@@ -20,18 +21,18 @@ header .right { margin-left: auto; display: flex; gap: 10px; }
 .btn { border: 1.5px solid var(--ink); background: none; color: var(--ink); border-radius: 7px; padding: 8px 14px; font-weight: 600; }
 .btn.main { background: var(--ink); color: var(--glass); }
 .btn:disabled { opacity: .35; cursor: default; }
-main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 22px; padding: 0 22px 18px; }
+main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 22px; padding: 0 22px; }
 #view { position: relative; min-height: 0; display: grid; place-items: center; }
+#shown { margin: 0; }
+#shown figcaption { display: flex; justify-content: space-between; height: 26px; font-size: 13px; font-weight: 600; }
 #pair { position: relative; background: #fff; box-shadow: 0 1px 2px #0003, 0 14px 34px #1b1c1826; overflow: hidden; --at: 50%; }
 #pair img { display: block; width: 100%; height: 100%; }
 #pair img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--at)); }
-#pair.solo img + img, #pair.solo i, #pair.solo span, #pair.solo input { display: none; }
+#pair.solo img + img, #pair.solo i, #pair.solo input { display: none; }
 #pair i { position: absolute; inset: 0 auto 0 var(--at); width: 3px; margin-left: -1.5px; background: var(--edge); pointer-events: none; }
-#pair span { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 4px; background: var(--film); color: #fff; font-size: 13px; pointer-events: none; }
-#pair span + span { left: auto; right: 10px; }
 #pair input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
 #pair:has(input:focus-visible) { outline: 3px solid var(--edge); }
-#none { max-width: 420px; text-align: center; color: var(--soft); }
+#none { white-space: pre-line; max-width: 420px; text-align: center; color: var(--soft); }
 aside { overflow: auto; border-left: 1px solid var(--line); padding-left: 22px; }
 aside h2 { margin: 0; font-size: 17px; }
 aside p { margin: 2px 0 14px; color: var(--soft); }
@@ -39,8 +40,8 @@ aside h3 { margin: 16px 0 4px; font-size: 14px; }
 aside ul { margin: 0; padding: 0; list-style: none; font: 13px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 #errors { color: var(--bad); }
 #errors li + li { margin-top: 6px; }
-#strip { display: flex; gap: 10px; overflow-x: auto; padding: 26px 22px; scrollbar-color: #57534a var(--film);
-  --holes: repeating-linear-gradient(90deg, #0000 0 9px, var(--glass) 9px 21px, #0000 21px 30px);
+#strip { display: flex; gap: 10px; overflow-x: auto; padding: 26px 22px; scrollbar-width: none;
+  --holes: repeating-linear-gradient(90deg, #0000 0 9px, var(--hole) 9px 21px, #0000 21px 30px);
   background: var(--holes) 0 8px / 100% 9px no-repeat, var(--holes) 0 calc(100% - 8px) / 100% 9px no-repeat, var(--film); }
 .frame { flex: none; width: 148px; padding: 0; border: 0; background: none; color: var(--edge); text-align: left; font: 12px/1.7 ui-monospace, Consolas, monospace; }
 .frame div { position: relative; height: 92px; background: #2b2924; display: grid; place-items: center; color: #a39d8d; overflow: hidden; border-radius: 2px; }
@@ -48,18 +49,52 @@ aside ul { margin: 0; padding: 0; list-style: none; font: 13px/1.6 ui-monospace,
 .frame[aria-current=true] img, .frame:hover img { opacity: 1; }
 .frame[aria-current=true] div { outline: 3px solid var(--edge); }
 .frame > span { display: flex; justify-content: space-between; }
-.frame b { position: absolute; right: 6px; bottom: 6px; background: var(--bad); color: #fff; padding: 0 7px; border-radius: 3px; font-weight: 600; }
+.frame b { position: absolute; right: 6px; bottom: 6px; background: var(--bad); color: var(--glass); padding: 0 7px; border-radius: 3px; font-weight: 600; }
 dialog { border: 0; border-radius: 10px; padding: 24px; max-width: 430px; background: var(--glass); color: var(--ink); }
 dialog::backdrop { background: #161512a6; }
 dialog h2 { margin: 0 0 8px; font-size: 19px; }
 dialog p { margin: 0 0 18px; }
 dialog form { display: flex; gap: 10px; justify-content: flex-end; }
-#note { position: fixed; left: 50%; bottom: 200px; translate: -50% 0; max-width: 90vw; background: var(--film); color: #fff; padding: 10px 16px; border-radius: 8px; }
-#note:empty { display: none; }
+/* Spool, a roll of film with its tongue out, walks along the strip and says what happened. */
+#ledge { position: relative; height: 84px; overflow: hidden; }
+#spool { position: absolute; left: 0; bottom: -3px; width: 78px; height: 74px; transform: translateX(var(--x, 22px)); }
+#spool * { transform-box: fill-box; transform-origin: center; }
+#spool .open, #spool .shut, #spool .glad, #spool .brow { display: none; }
+#spool[data-mood=calm] .open, #spool[data-mood=worried] .open, #spool[data-mood=worried] .brow, #spool[data-mood=asleep] .shut, #spool[data-mood=happy] .glad { display: inline; }
+#spool .smile { d: path("M35 47q6 6 12 0"); }
+#spool[data-mood=worried] .smile { d: path("M35 51q6 -6 12 0"); }
+#spool[data-mood=asleep] .smile { d: path("M38 49q3 1 6 0"); }
+#spool .pupil { translate: var(--lx, 0) var(--ly, 0); }
+#spool .flash { opacity: 0; }
+#say { position: absolute; bottom: 20px; left: 0; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(560px, calc(100% - 120px)); transform: translateX(var(--say, 112px)); }
+#say p { margin: 0; }
+#say .btn { flex: none; padding: 5px 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  #spool, #say { transition: transform .55s cubic-bezier(.4, 0, .2, 1); }
+  #spool.walk .leg { animation: step .22s linear infinite alternate; }
+  #spool.walk .leg + .leg { animation-direction: alternate-reverse; }
+  #spool.walk .roll { animation: bob .22s ease-in-out infinite alternate; }
+  #spool .tongue { transform-origin: left center; animation: wag 2.6s ease-in-out infinite alternate; }
+  #spool .open { animation: blink 5s infinite; }
+  #spool.snap .flash { animation: flash .5s ease-out; }
+  #spool.snap .roll { animation: hop .4s ease-out; }
+  .frame.new { animation: feed .45s cubic-bezier(.2, .8, .3, 1); }
+}
+@keyframes step { from { translate: -3px 0; } to { translate: 3px -3px; } }
+@keyframes bob { to { translate: 0 -2px; } }
+@keyframes wag { from { rotate: -3deg; } to { rotate: 5deg; } }
+@keyframes blink { 0%, 95%, 100% { scale: 1; } 97.5% { scale: 1 .1; } }
+@keyframes flash { from { opacity: 1; scale: .3; } to { opacity: 0; scale: 1.5; } }
+@keyframes hop { 40% { translate: 0 -7px; } }
+@keyframes feed { from { opacity: 0; translate: 60px 0; } }
 @media (max-width: 760px) {
-  main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-  aside { border: 0; padding: 0; max-height: 26vh; }
-  header .right { margin-left: 0; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: min(44vh, 72vw) minmax(0, 1fr); gap: 14px; padding: 0 16px; }
+  aside { border: 0; padding: 0; }
+  header { padding: 12px 16px; }
+  #site { flex: 1; text-align: right; }
+  header .right { margin: 0; width: 100%; }
+  header .main { flex: 1; }
+  #say { bottom: 10px; font-size: 14px; line-height: 1.3; }
 }
 </style>
 </head>
@@ -70,55 +105,123 @@ dialog form { display: flex; gap: 10px; justify-content: flex-end; }
 </header>
 <main>
   <section id="view" aria-label="Before and after">
-    <div id="pair" hidden><img id="then" alt=""><img id="now" alt="The site now"><i></i><span>Then</span><span>Now</span><input type="range" min="0" max="100" value="50" aria-label="Compare then and now"></div>
-    <p id="none">Taking the first picture…</p>
+    <figure id="shown" hidden><figcaption><span id="left"></span><span id="right">Now</span></figcaption><div id="pair"><img id="then" alt=""><img id="now" alt="The site now"><i></i><input type="range" min="0" max="100" value="50" aria-label="Compare then and now"></div></figure>
+    <p id="none"></p>
   </section>
-  <aside><h2 id="title"></h2><p id="when"></p><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
+  <aside><h2 id="title"></h2><p id="when"></p><p id="mixed" hidden>Files changed while this picture was taken, so it may show the next version.</p><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
 </main>
+<div id="ledge">
+  <svg id="spool" viewBox="0 0 94 89" data-mood="asleep" aria-hidden="true">
+    <g class="leg"><path d="M32 72v12h-6" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g class="leg"><path d="M52 72v12h-6" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g class="roll">
+      <g class="tongue"><path d="M60 27q9 5 16 0t14 0v34q-7 -5 -14 0t-16 0z" fill="#4b453b"/><path d="M66 34h.1M74 33h.1M82 31.500h.1M66 58h.1M74 57.500h.1M82 55.500h.1" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/></g>
+      <rect x="33" y="2" width="16" height="12" rx="3" fill="var(--soft)"/>
+      <rect x="18" y="16" width="46" height="52" rx="5" fill="var(--spool)"/>
+      <path d="M24 24v36" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>
+      <rect x="13" y="10" width="56" height="10" rx="5" fill="var(--ink)"/><rect x="13" y="64" width="56" height="10" rx="5" fill="var(--ink)"/>
+      <g class="open"><circle cx="33" cy="36" r="6.500" fill="#fff"/><circle cx="49" cy="36" r="6.500" fill="#fff"/><g class="pupil" fill="#161512"><circle cx="33" cy="36" r="3.200"/><circle cx="49" cy="36" r="3.200"/></g></g>
+      <g fill="none" stroke="#161512" stroke-width="2.600" stroke-linecap="round"><path class="shut" d="M28 37q5 4 10 0M44 37q5 4 10 0"/><path class="glad" d="M28 38q5 -7 10 0M44 38q5 -7 10 0"/><path class="brow" d="M27 28l9 -4M55 28l-9 -4"/><path class="smile" d="M35 47q6 6 12 0"/></g>
+      <circle class="flash" cx="41" cy="5" r="16" fill="var(--edge)"/>
+    </g>
+  </svg>
+  <div id="say"><p id="words" role="status"></p><button class="btn" id="show" hidden></button></div>
+</div>
 <nav id="strip" aria-label="Timeline"></nav>
 <dialog id="ask"><h2>Go back to this version?</h2><p>Your files will return to how they were at <b id="askTime"></b>. The current version is saved first, so you can come back to it.</p>
   <form method="dialog"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes">Go back</button></form></dialog>
-<div id="note" role="status"></div>
 <script>
 const TOKEN = '__TOKEN__';
 const $ = (id) => document.getElementById(id);
-let items = [], picked = null, player = null, seen = '';
+let items = [], picked = null, player = null, seen = '', news = null, stopped = false;
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const shot = (s) => `/shot/${s.id}.jpg`;
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const note = (text) => { $('note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('note').textContent = ''; }, 7000); };
+const note = (text, mood = 'calm') => { news = { text, mood }; talk(); clearTimeout(note.t); note.t = setTimeout(() => { news = null; talk(); }, 8000); };
+const nr = (s) => items.indexOf(s) + 1;
 const current = () => items.find((s) => s.id === picked) || items.at(-1);
 const swap = (img, src) => { if (img.getAttribute('src') !== src) img.src = src; };
 
+/** What Spool says and how it feels. The message is about the newest version, because that is what your files look like. */
+function story() {
+  const last = items.at(-1);
+  if (stopped) return { mood: 'asleep', text: 'I have stopped. Start vibelapse again in your terminal.' };
+  if (news) return news;
+  if (!last || last.waiting) return { mood: 'calm', text: 'Hold still, taking a picture…' };
+  if (last.missing) return { mood: 'worried', text: 'I could not photograph your site. Is it running? Your code is saved.' };
+  if (!last.errors?.length) return { mood: 'calm', text: current() === last ? 'Looks fine to me. I am watching for changes.' : 'Drag the line to compare this version with now.' };
+  const good = items.findLast((s) => s.picture && !s.errors?.length);
+  const first = good && items.slice(nr(good)).find((s) => !s.mixed && s.errors?.length);
+  if (!first) return { mood: 'worried', text: `This page reports ${many(last.errors.length, 'error')}.` };
+  return { mood: 'worried', at: current() === last ? first : null, good, text: `Errors started in version ${nr(first)}. Version ${nr(good)} had none.` };
+}
+function talk() {
+  const t = story(), spool = $('spool');
+  spool.dataset.mood = t.mood;
+  if ($('words').textContent !== t.text) $('words').textContent = t.text;
+  $('show').hidden = !t.good || current() === t.good;
+  if (t.good) { $('show').textContent = `Show version ${nr(t.good)}`; $('show').onclick = () => { halt(); pick(t.good.id); }; }
+  walk(t.at || current());
+}
+function walk(s) { // stands above the frame it talks about
+  const f = s && $('strip').querySelector(`[data-id="${s.id}"]`), w = $('ledge').clientWidth, say = $('say').offsetWidth;
+  const box = f?.getBoundingClientRect(), small = w < 760;
+  const x = Math.round(small || !box ? 16 : Math.max(22, Math.min(box.left + 35, w - 100)));
+  $('say').style.setProperty('--say', `${x + 92 + say > w - 16 && !small ? x - say - 14 : x + 90}px`);
+  if (walk.x === x) return;
+  walk.x = x;
+  const spool = $('spool');
+  spool.style.setProperty('--x', `${x}px`);
+  spool.classList.add('walk');
+  clearTimeout(walk.t);
+  walk.t = setTimeout(() => spool.classList.remove('walk'), 550);
+}
+function snap() { const c = $('spool').classList; c.remove('snap'); void $('spool').getBoundingClientRect(); c.add('snap'); }
+addEventListener('pointermove', (e) => { // its eyes follow you
+  const b = $('spool').getBoundingClientRect(), dx = e.clientX - b.left - 34, dy = e.clientY - b.top - 30, d = Math.hypot(dx, dy) || 1;
+  $('spool').style.setProperty('--lx', `${dx / d * 2.6}px`);
+  $('spool').style.setProperty('--ly', `${dy / d * 2.6}px`);
+});
+$('strip').addEventListener('wheel', (e) => { // an ordinary mouse wheel moves the film too
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); $('strip').scrollLeft += e.deltaY; }
+}, { passive: false });
+$('strip').addEventListener('scroll', () => walk(story().at || current()));
+
 function draw() {
   const s = current();
+  talk();
   if (!s) return;
   const newest = items.findLast((x) => x.picture);
-  $('pair').hidden = !s.picture;
-  $('none').hidden = s.picture;
-  $('none').textContent = s.waiting ? 'Taking a picture…' : `No picture here, but the code is saved. ${s.missing || ''}`;
-  if (s.picture) {
-    swap($('then'), shot(s));
-    $('then').alt = `The site at ${clock(s.time)}`;
+  const view = s.waiting ? newest : s.picture && s; // keep the last picture up while the next one is taken
+  $('shown').hidden = !view;
+  $('none').hidden = !!view;
+  $('none').textContent = s.waiting ? '' : `No picture of this version, but its code is saved.\n${s.missing || ''}`;
+  if (view) {
+    swap($('then'), shot(view));
+    $('then').alt = `The site at ${clock(view.time)}`;
     swap($('now'), shot(newest));
-    $('pair').classList.toggle('solo', s === newest || !!player);
+    const solo = view === newest || !!player;
+    $('pair').classList.toggle('solo', solo);
+    $('left').textContent = `Version ${nr(view)}`;
+    $('right').hidden = solo;
     fit();
   }
   $('back').disabled = s === items.at(-1);
-  $('title').textContent = s.label;
+  $('title').textContent = `Version ${nr(s)}${s.label === 'Change' ? '' : `: ${s.label.toLowerCase()}`}`;
   $('when').textContent = `${new Date(s.time).toLocaleDateString([], { day: 'numeric', month: 'long' })}, ${clock(s.time)}`;
+  $('mixed').hidden = !s.mixed;
   $('problems').hidden = !s.errors?.length;
   $('errors').replaceChildren(...(s.errors || []).map((e) => el('li', { textContent: e })));
   $('count').textContent = `${many(s.count, 'file')} changed`;
   $('files').replaceChildren(...s.files.map((f) => el('li', { textContent: f })), ...(s.count > s.files.length ? [el('li', { textContent: `and ${s.count - s.files.length} more` })] : []));
   for (const f of $('strip').children) f.setAttribute('aria-current', f.dataset.id === s.id);
 }
-function strip() {
+function strip(old) {
   $('strip').replaceChildren(...items.map((s, k) => {
     const pic = el('div', {}, s.picture ? el('img', { src: shot(s), alt: '', loading: 'lazy' }) : s.waiting ? '…' : 'no picture');
     if (s.errors?.length) pic.append(el('b', { textContent: many(s.errors.length, 'error') }));
-    const f = el('button', { className: 'frame', onclick: () => { halt(); pick(s.id); } }, pic, el('span', {}, el('span', { textContent: k + 1 }), el('span', { textContent: clock(s.time) })));
+    const f = el('button', { className: old.length && !old.some((o) => o.id === s.id) ? 'frame new' : 'frame', onclick: () => { halt(); pick(s.id); } }, pic, el('span', {}, el('span', { textContent: k + 1 }), el('span', { textContent: clock(s.time) })));
     f.dataset.id = s.id;
     f.setAttribute('aria-label', `Version ${k + 1}, ${clock(s.time)}${s.errors?.length ? `, ${many(s.errors.length, 'error')}` : ''}`);
     return f;
@@ -149,12 +252,12 @@ addEventListener('keydown', (e) => {
 function fit() { // keeps the picture's shape inside the free space
   const i = $('then'), v = $('view');
   if (!i.naturalWidth) return;
-  const k = Math.min(v.clientWidth / i.naturalWidth, v.clientHeight / i.naturalHeight, 1);
-  $('pair').style.width = `${i.naturalWidth * k}px`;
+  const k = Math.min(v.clientWidth / i.naturalWidth, (v.clientHeight - 26) / i.naturalHeight, 1);
+  $('shown').style.width = `${i.naturalWidth * k}px`;
   $('pair').style.height = `${i.naturalHeight * k}px`;
 }
 $('then').onload = fit;
-new ResizeObserver(fit).observe($('view'));
+new ResizeObserver(() => { fit(); talk(); }).observe($('view'));
 let target;
 $('back').onclick = () => { halt(); target = current(); $('askTime').textContent = clock(target.time); $('ask').returnValue = ''; $('ask').showModal(); };
 $('ask').onclose = async () => {
@@ -165,27 +268,31 @@ $('ask').onclose = async () => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     note(!d.id ? 'Your files already look like this version.'
-      : `Went back: ${many(d.changed.length, 'file')} changed.${d.install ? ' Your packages changed too, so run your install command, for example npm install.' : ''}`);
+      : `We are back! ${many(d.changed.length, 'file')} changed.${d.install ? ' Your packages changed too, so run your install command, for example npm install.' : ''}`, 'happy');
     picked = null;
     await load();
-  } catch (e) { note(`Could not go back: ${e.message}`); }
+  } catch (e) { note(`Could not go back: ${e.message}`, 'worried'); }
   draw();
 };
 async function load() {
   const d = await fetch('/api/list').then((r) => r.json());
   if (!d.items) return;
+  if (stopped) { stopped = false; talk(); }
   $('site').textContent = d.url;
   const key = JSON.stringify(d.items);
   if (key === seen) return;
   const s = $('strip'), left = s.scrollLeft, atEnd = left + s.clientWidth > s.scrollWidth - 40;
+  const old = items, shots = old.filter((x) => x.picture).length;
   seen = key;
   items = d.items;
-  strip();
+  if (old.length && items.filter((x) => x.picture).length > shots) snap();
+  strip(old);
   draw();
   s.scrollLeft = atEnd ? s.scrollWidth : left;
+  talk();
 }
 (async function poll() {
-  await load().catch(() => note('vibelapse has stopped. Start it again in your terminal.'));
+  await load().catch(() => { stopped = true; talk(); });
   setTimeout(poll, 1500);
 })();
 </script>

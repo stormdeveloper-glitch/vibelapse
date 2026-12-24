@@ -28,7 +28,7 @@ export async function list(root, last = 20) {
   return items.slice(-last).map((s) => [
     `${s.id.slice(0, 8)}  ${new Date(s.time).toLocaleString('sv-SE')}  ${s.label}`,
     `  files: ${s.files.slice(0, 8).join(', ') || 'none'}${s.count > 8 ? ` and ${s.count - 8} more` : ''}`,
-    `  picture: ${s.waiting ? 'not ready yet' : s.picture ? join(app.store.shots, `${s.id}.jpg`) : `none (${s.missing || 'not taken'})`}`,
+    `  picture: ${s.waiting ? 'not ready yet' : s.picture ? join(app.store.shots, `${s.id}.jpg`) + (s.mixed ? ' (files changed while it was taken, so it may show the next version)' : '') : `none (${s.missing || 'not taken'})`}`,
     ...(s.errors || []).map((e) => `  page error: ${e.split('\n')[0]}`),
   ].join('\n')).join('\n');
 }
