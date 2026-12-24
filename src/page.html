@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vibelapse</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23161512'/><path d='M20 8l-10 8 10 8z' fill='%23ffb22e'/></svg>">
+<style>
+/* A photographer's light table: pictures on the glass, a strip of film underneath. */
+:root { --glass: #eef1ea; --ink: #1b1c18; --soft: #5d6158; --film: #161512; --edge: #ffb22e; --bad: #c8321f; --line: #cfd4c8; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--glass); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--edge); outline-offset: 2px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 14px 22px; }
+h1 { margin: 0; font-size: 19px; letter-spacing: -.02em; }
+#site { color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+header .right { margin-left: auto; display: flex; gap: 10px; }
+.btn { border: 1.5px solid var(--ink); background: none; color: var(--ink); border-radius: 7px; padding: 8px 14px; font-weight: 600; }
+.btn.main { background: var(--ink); color: var(--glass); }
+.btn:disabled { opacity: .35; cursor: default; }
+main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 22px; padding: 0 22px 18px; }
+#view { position: relative; min-height: 0; display: grid; place-items: center; }
+#pair { position: relative; background: #fff; box-shadow: 0 1px 2px #0003, 0 14px 34px #1b1c1826; overflow: hidden; --at: 50%; }
+#pair img { display: block; width: 100%; height: 100%; }
+#pair img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--at)); }
+#pair.solo img + img, #pair.solo i, #pair.solo span, #pair.solo input { display: none; }
+#pair i { position: absolute; inset: 0 auto 0 var(--at); width: 3px; margin-left: -1.5px; background: var(--edge); pointer-events: none; }
+#pair span { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 4px; background: var(--film); color: #fff; font-size: 13px; pointer-events: none; }
+#pair span + span { left: auto; right: 10px; }
+#pair input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+#pair:has(input:focus-visible) { outline: 3px solid var(--edge); }
+#none { max-width: 420px; text-align: center; color: var(--soft); }
+aside { overflow: auto; border-left: 1px solid var(--line); padding-left: 22px; }
+aside h2 { margin: 0; font-size: 17px; }
+aside p { margin: 2px 0 14px; color: var(--soft); }
+aside h3 { margin: 16px 0 4px; font-size: 14px; }
+aside ul { margin: 0; padding: 0; list-style: none; font: 13px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+#errors { color: var(--bad); }
+#errors li + li { margin-top: 6px; }
+#strip { display: flex; gap: 10px; overflow-x: auto; padding: 26px 22px; scrollbar-color: #57534a var(--film);
+  --holes: repeating-linear-gradient(90deg, #0000 0 9px, var(--glass) 9px 21px, #0000 21px 30px);
+  background: var(--holes) 0 8px / 100% 9px no-repeat, var(--holes) 0 calc(100% - 8px) / 100% 9px no-repeat, var(--film); }
+.frame { flex: none; width: 148px; padding: 0; border: 0; background: none; color: var(--edge); text-align: left; font: 12px/1.7 ui-monospace, Consolas, monospace; }
+.frame div { position: relative; height: 92px; background: #2b2924; display: grid; place-items: center; color: #a39d8d; overflow: hidden; border-radius: 2px; }
+.frame img { width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: .62; }
+.frame[aria-current=true] img, .frame:hover img { opacity: 1; }
+.frame[aria-current=true] div { outline: 3px solid var(--edge); }
+.frame > span { display: flex; justify-content: space-between; }
+.frame b { position: absolute; right: 6px; bottom: 6px; background: var(--bad); color: #fff; padding: 0 7px; border-radius: 3px; font-weight: 600; }
+dialog { border: 0; border-radius: 10px; padding: 24px; max-width: 430px; background: var(--glass); color: var(--ink); }
+dialog::backdrop { background: #161512a6; }
+dialog h2 { margin: 0 0 8px; font-size: 19px; }
+dialog p { margin: 0 0 18px; }
+dialog form { display: flex; gap: 10px; justify-content: flex-end; }
+#note { position: fixed; left: 50%; bottom: 200px; translate: -50% 0; max-width: 90vw; background: var(--film); color: #fff; padding: 10px 16px; border-radius: 8px; }
+#note:empty { display: none; }
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  aside { border: 0; padding: 0; max-height: 26vh; }
+  header .right { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>vibelapse</h1><span id="site"></span>
+  <div class="right"><button class="btn" id="play">Play</button><button class="btn main" id="back" disabled>Go back to this</button></div>
+</header>
+<main>
+  <section id="view" aria-label="Before and after">
+    <div id="pair" hidden><img id="then" alt=""><img id="now" alt="The site now"><i></i><span>Then</span><span>Now</span><input type="range" min="0" max="100" value="50" aria-label="Compare then and now"></div>
+    <p id="none">Taking the first picture…</p>
+  </section>
+  <aside><h2 id="title"></h2><p id="when"></p><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
+</main>
+<nav id="strip" aria-label="Timeline"></nav>
+<dialog id="ask"><h2>Go back to this version?</h2><p>Your files will return to how they were at <b id="askTime"></b>. The current version is saved first, so you can come back to it.</p>
+  <form method="dialog"><button class="btn" value="no">Cancel</button><button class="btn main" value="yes">Go back</button></form></dialog>
+<div id="note" role="status"></div>
+<script>
+const TOKEN = '__TOKEN__';
+const $ = (id) => document.getElementById(id);
+let items = [], picked = null, player = null, seen = '';
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const shot = (s) => `/shot/${s.id}.jpg`;
+const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const note = (text) => { $('note').textContent = text; clearTimeout(note.t); note.t = setTimeout(() => { $('note').textContent = ''; }, 7000); };
+const current = () => items.find((s) => s.id === picked) || items.at(-1);
+const swap = (img, src) => { if (img.getAttribute('src') !== src) img.src = src; };
+
+function draw() {
+  const s = current();
+  if (!s) return;
+  const newest = items.findLast((x) => x.picture);
+  $('pair').hidden = !s.picture;
+  $('none').hidden = s.picture;
+  $('none').textContent = s.waiting ? 'Taking a picture…' : `No picture here, but the code is saved. ${s.missing || ''}`;
+  if (s.picture) {
+    swap($('then'), shot(s));
+    $('then').alt = `The site at ${clock(s.time)}`;
+    swap($('now'), shot(newest));
+    $('pair').classList.toggle('solo', s === newest || !!player);
+    fit();
+  }
+  $('back').disabled = s === items.at(-1);
+  $('title').textContent = s.label;
+  $('when').textContent = `${new Date(s.time).toLocaleDateString([], { day: 'numeric', month: 'long' })}, ${clock(s.time)}`;
+  $('problems').hidden = !s.errors?.length;
+  $('errors').replaceChildren(...(s.errors || []).map((e) => el('li', { textContent: e })));
+  $('count').textContent = `${many(s.count, 'file')} changed`;
+  $('files').replaceChildren(...s.files.map((f) => el('li', { textContent: f })), ...(s.count > s.files.length ? [el('li', { textContent: `and ${s.count - s.files.length} more` })] : []));
+  for (const f of $('strip').children) f.setAttribute('aria-current', f.dataset.id === s.id);
+}
+function strip() {
+  $('strip').replaceChildren(...items.map((s, k) => {
+    const pic = el('div', {}, s.picture ? el('img', { src: shot(s), alt: '', loading: 'lazy' }) : s.waiting ? '…' : 'no picture');
+    if (s.errors?.length) pic.append(el('b', { textContent: many(s.errors.length, 'error') }));
+    const f = el('button', { className: 'frame', onclick: () => { halt(); pick(s.id); } }, pic, el('span', {}, el('span', { textContent: k + 1 }), el('span', { textContent: clock(s.time) })));
+    f.dataset.id = s.id;
+    f.setAttribute('aria-label', `Version ${k + 1}, ${clock(s.time)}${s.errors?.length ? `, ${many(s.errors.length, 'error')}` : ''}`);
+    return f;
+  }));
+}
+function pick(id) {
+  picked = id === items.at(-1)?.id ? null : id; // the last frame follows new changes
+  draw();
+  $('strip').querySelector('[aria-current=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function step(by) {
+  const k = items.indexOf(current()) + by;
+  if (items[k]) pick(items[k].id);
+  return !!items[k + by];
+}
+function halt() { clearInterval(player); player = null; $('play').textContent = 'Play'; }
+$('play').onclick = () => {
+  if (player) { halt(); draw(); return; }
+  $('play').textContent = 'Stop';
+  player = setInterval(() => { if (!step(1)) { halt(); draw(); } }, 600);
+  if (items[0]) pick(items[0].id);
+};
+$('pair').querySelector('input').oninput = (e) => $('pair').style.setProperty('--at', `${e.target.value}%`);
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input') || $('ask').open) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); halt(); step(e.key === 'ArrowLeft' ? -1 : 1); }
+});
+function fit() { // keeps the picture's shape inside the free space
+  const i = $('then'), v = $('view');
+  if (!i.naturalWidth) return;
+  const k = Math.min(v.clientWidth / i.naturalWidth, v.clientHeight / i.naturalHeight, 1);
+  $('pair').style.width = `${i.naturalWidth * k}px`;
+  $('pair').style.height = `${i.naturalHeight * k}px`;
+}
+$('then').onload = fit;
+new ResizeObserver(fit).observe($('view'));
+let target;
+$('back').onclick = () => { halt(); target = current(); $('askTime').textContent = clock(target.time); $('ask').returnValue = ''; $('ask').showModal(); };
+$('ask').onclose = async () => {
+  if ($('ask').returnValue !== 'yes') return;
+  $('back').disabled = true;
+  try {
+    const r = await fetch(`/api/back/${target.id}`, { method: 'POST', headers: { 'X-Vibelapse': TOKEN } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    note(!d.id ? 'Your files already look like this version.'
+      : `Went back: ${many(d.changed.length, 'file')} changed.${d.install ? ' Your packages changed too, so run your install command, for example npm install.' : ''}`);
+    picked = null;
+    await load();
+  } catch (e) { note(`Could not go back: ${e.message}`); }
+  draw();
+};
+async function load() {
+  const d = await fetch('/api/list').then((r) => r.json());
+  if (!d.items) return;
+  $('site').textContent = d.url;
+  const key = JSON.stringify(d.items);
+  if (key === seen) return;
+  const s = $('strip'), left = s.scrollLeft, atEnd = left + s.clientWidth > s.scrollWidth - 40;
+  seen = key;
+  items = d.items;
+  strip();
+  draw();
+  s.scrollLeft = atEnd ? s.scrollWidth : left;
+}
+(async function poll() {
+  await load().catch(() => note('vibelapse has stopped. Start it again in your terminal.'));
+  setTimeout(poll, 1500);
+})();
+</script>
+</body>
+</html>
