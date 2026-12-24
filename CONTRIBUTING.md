@@ -9,11 +9,11 @@ Please keep vibelapse free of dependencies, and keep the text simple: many users
 ## Where things are
 
 - `src/store.js`: saves and restores files in a private Git repository
-- `src/browser.js`: takes the pictures
+- `src/browser.js`: takes and compares the pictures
 - `src/app.js`: watches the project and serves the timeline
 - `src/page.html`: the timeline itself
 - `src/cli.js`: the command
 - `src/commands.js`: `list` and `back`
 - `skills/`: instructions for AI agents
 
-A change to `store.js` needs a test. It must never lose someone's work.
+A change to `store.js` needs a test. It must never lose someone's work: see `test/safety.test.js`.

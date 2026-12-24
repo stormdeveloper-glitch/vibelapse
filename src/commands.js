@@ -1,7 +1,6 @@
 // "vibelapse list" and "vibelapse back": the timeline for terminals and AI agents.
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { App } from './app.js';
 
 /** Talks to the running vibelapse of this project, or to the saved files if it is not running. */
@@ -28,7 +27,9 @@ export async function list(root, last = 20) {
   return items.slice(-last).map((s) => [
     `${s.id.slice(0, 8)}  ${new Date(s.time).toLocaleString('sv-SE')}  ${s.label}`,
     `  files: ${s.files.slice(0, 8).join(', ') || 'none'}${s.count > 8 ? ` and ${s.count - 8} more` : ''}`,
-    `  picture: ${s.waiting ? 'not ready yet' : s.picture ? join(app.store.shots, `${s.id}.jpg`) + (s.mixed ? ' (files changed while it was taken, so it may show the next version)' : '') : `none (${s.missing || 'not taken'})`}`,
+    ...(s.picture ? (s.views || [{ name: '/' }]).map((v, n) => `  picture of ${v.name}: ${app.shot(s.id, n)}${v.changed === undefined ? '' : ` (${v.changed ? `${v.changed}%` : 'nothing'} looks different${v.moving ? ', but the page keeps moving' : ''})`}`)
+      : [`  picture: ${s.waiting ? 'not ready yet' : `none (${s.missing || 'not taken'})`}`]),
+    ...(s.mixed ? ['  files changed while the pictures were taken, so they may show the next version'] : []),
     ...(s.errors || []).map((e) => `  page error: ${e.split('\n')[0]}`),
   ].join('\n')).join('\n');
 }
@@ -37,7 +38,8 @@ export async function back(root, start = '') {
   const { items, back: go } = await connect(root);
   const found = /^[0-9a-f]{6,40}$/.test(start) ? items.filter((s) => s.id.startsWith(start)) : [];
   if (found.length !== 1) throw new Error('Give the id of one snapshot, as shown by: vibelapse list');
-  const { id, changed, install } = await go(found[0].id);
-  if (!id) return 'The files already look like this version. Nothing changed.';
-  return `Went back. Files changed: ${changed.join(', ')}\nThe version before this was saved too. To undo, run: vibelapse list${install ? '\nPackages changed: run the install command, for example npm install.' : ''}`;
+  const { id, changed, kept, install } = await go(found[0].id);
+  const left = kept.length ? `\nLeft as they are, because they are not in the snapshots: ${kept.join(', ')}` : '';
+  if (!id) return `The files already look like this version. Nothing changed.${left}`;
+  return `Went back. Files changed: ${changed.join(', ')}\nThe version before this was saved too. To undo, run: vibelapse list${left}${install ? '\nPackages changed: run the install command, for example npm install.' : ''}`;
 }
