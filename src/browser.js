@@ -281,7 +281,8 @@ export class Browser {
     const exit = new Promise((r) => { this.proc.once('exit', r); });
     this.send('Browser.close').catch(() => {});
     await Promise.race([exit, wait(3000)]);
-    this.proc.kill();
+    if (!this.closed) this.proc.kill('SIGKILL');
+    await exit; // or the next picture would be asked from a browser that is about to end
   }
 
   async close() {

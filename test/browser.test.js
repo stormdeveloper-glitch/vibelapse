@@ -89,6 +89,19 @@ test('scrolls no further before a page that draws late has drawn', async (t) => 
   assert.deepEqual([...drawn].sort(), [0, 1, 2, 3, 4, 5]);
 });
 
+test('takes the next picture after a browser that was slow to close', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  const site = createServer((_, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<h1>Hi</h1>'); });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  const browser = new Browser(findBrowser()), send = browser.send.bind(browser);
+  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
+  await browser.ready();
+  browser.send = (method, ...rest) => (method === 'Browser.close' ? new Promise(() => {}) : send(method, ...rest)); // it does not listen
+  await browser.sleep();
+  browser.send = send;
+  assert.deepEqual((await browser.shoot(`http://127.0.0.1:${site.address().port}/`, join(dir, 'a.jpg'), { still: 100 })).errors, []);
+});
+
 test('photographs a local site with its own certificate', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
   t.after(() => clean(dir));
