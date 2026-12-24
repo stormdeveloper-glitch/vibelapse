@@ -39,7 +39,7 @@ Only read from this repository. Never commit, reset or check out in it.
 
 Tell the user, without assuming they read code:
 
-- when it broke, and what was being changed then
+- when it broke, and what was being changed then. `vibelapse list` shows the request as `asked for`, if it was noted
 - what caused it, in one sentence
 - what they would lose by going back: name the good changes made after the last good snapshot
 
@@ -47,6 +47,8 @@ Tell the user, without assuming they read code:
 
 - **Repair:** fix only the cause and keep all later work. Usually best when good changes came after the break.
 - **Go back:** `vibelapse back <last-good-id>`. Best when the break is large and little good work came after it. This returns **every** project file, including the user's own edits, so wait for a clear yes.
+
+If one file is the cause, `vibelapse back <last-good-id> <file>` returns only that file. Check first that the other files do not depend on its newer version.
 
 If the user already asked for one of them, do that one.
 

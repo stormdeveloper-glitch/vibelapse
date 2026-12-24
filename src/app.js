@@ -1,6 +1,6 @@
 // Watches the project, takes the pictures and serves the timeline page.
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { join } from 'node:path';
@@ -23,8 +23,8 @@ export function answers(url) {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 export class App {
-  constructor({ root, url, bin, port = 4900, paths = [], size = { width: 1280, height: 800 }, phone = false, quiet = 2000, shooting = {}, log = () => {} }) {
-    Object.assign(this, { root, url, port, quiet, shooting, log, token: randomBytes(16).toString('hex'), queue: Promise.resolve() });
+  constructor({ root, url, bin, port = 4900, paths = [], size = { width: 1280, height: 800 }, phone = false, quiet = 2000, shooting = {}, press = false, keep = 200, log = () => {} }) {
+    Object.assign(this, { root, url, port, quiet, shooting, press, keep, log, token: randomBytes(16).toString('hex'), queue: Promise.resolve() });
     this.store = new Store(root);
     this.browser = new Browser(bin);
     this.views = (url ? [url, ...paths] : []).flatMap((at) => [size, ...(phone && size.width >= 768 ? [PHONE] : [])].map((s) => (
@@ -66,12 +66,13 @@ export class App {
   }
 
   async loop() {
-    let pending = '', since = 0;
+    let pending = '', since = 0, took = 0;
     while (!this.stopped) {
-      await new Promise((r) => { this.wake = r; this.timer = setTimeout(r, POLL); });
+      await new Promise((r) => { this.wake = r; this.timer = setTimeout(r, Math.max(POLL, took * 8)); }); // a very large project is checked less often
       if (this.stopped) return;
       await this.run(async () => {
-        const tree = await this.store.tree();
+        const start = Date.now(), tree = await this.store.tree();
+        took = Date.now() - start;
         if (tree === this.store.saved) { pending = ''; await this.retry(); return; }
         if (tree !== pending) { pending = tree; since = Date.now(); return; }
         if (Date.now() - since >= this.quiet) await this.record('Change'); // files have been still for a moment: the edit is finished
@@ -80,14 +81,16 @@ export class App {
   }
 
   async record(label) {
-    const id = await this.store.save(label);
+    const id = await this.store.save(label, label === 'Change' ? await this.asked() : '');
     this.warn();
-    if (id) await this.picture(id);
+    if (id) { await this.picture(id); await this.tidy(); }
   }
 
   warnings() {
-    const { nested, unread } = this.store;
-    return [nested?.length && `Not saved, because these folders have their own Git: ${nested.join(', ')}`,
+    const { nested, unread, big, purged } = this.store;
+    return [purged?.length && `Older snapshots held secrets, which are removed now: ${purged.join(', ')}`,
+      big?.length && `Not saved, because these files are larger than 20 MB: ${big.join(', ')}`,
+      nested?.length && `Not saved, because these folders have their own Git: ${nested.join(', ')}`,
       unread?.length && `Not saved, because another program is using them: ${unread.join(', ')}`].filter(Boolean);
   }
 
@@ -103,13 +106,23 @@ export class App {
     clearTimeout(this.idle);
     try {
       const views = [], errors = new Map();
-      for (const [n, { name, url, width, height }] of this.views.entries()) {
-        const { errors: found, ...rest } = await this.browser.shoot(url, this.shot(id, n), { width, height, ...this.shooting });
-        for (const e of found) errors.set(e, [...(errors.get(e) || []), name]);
-        views.push({ name, width, ...rest });
+      for (let k = 0; k < this.views.length; k += 2) { // two at a time: most of it is waiting for the page
+        const done = await Promise.allSettled(this.views.slice(k, k + 2).map(({ url, width, height }, j) => this.browser.shoot(url, this.shot(id, k + j), { width, height, ...this.shooting })));
+        const failed = done.find((d) => d.status === 'rejected');
+        if (failed) throw failed.reason;
+        for (const [j, { value: { errors: found, ...rest } }] of done.entries()) {
+          const { name, width } = this.views[k + j];
+          for (const e of found) errors.set(e, [...(errors.get(e) || []), name]);
+          views.push({ name, width, ...rest });
+        }
       }
       info = { views, errors: [...errors].map(([e, names]) => (names.length < this.views.length ? `${e} (${names.join(', ')})` : e)) };
-      if (await this.store.tree() !== this.store.saved) info.mixed = true; // the picture may show newer code than this version
+      const same = async () => await this.store.tree() === this.store.saved;
+      if (!await same()) info.mixed = true; // the picture may show newer code than this version
+      else if (this.press) {
+        const { pressed, errors: found } = await this.buttons();
+        if (await same()) { info.pressed = pressed; info.errors.push(...found); } // otherwise they may belong to the next version
+      }
       await this.measure(id, views).catch((e) => this.log(`Could not compare the pictures: ${e.message}`));
     } catch (e) {
       info = { errors: [], missing: e.message }; // the code is saved even when the site is down
@@ -119,7 +132,35 @@ export class App {
     this.idle = setTimeout(() => this.run(() => this.browser.sleep()), IDLE);
     this.idle.unref();
     const most = Math.max(...(info.views || []).map((v) => v.changed ?? -1));
-    this.log(info.missing ? `Saved, but no picture: ${info.missing}` : `Saved ${info.views.length > 1 ? `${info.views.length} pictures` : 'a picture'}${most < 0 ? '' : most ? `, up to ${most}% looks different` : ', nothing looks different'}${info.errors.length ? ` (errors on the page: ${info.errors.length})` : ''}`);
+    this.log(info.missing ? `Saved, but no picture: ${info.missing}` : `Saved ${info.views.length > 1 ? `${info.views.length} pictures` : 'a picture'}${most < 0 ? '' : most ? `, up to ${most}% looks different` : ', nothing looks different'}${info.pressed === undefined ? '' : `, pressed ${info.pressed} buttons`}${info.errors.length ? ` (errors on the page: ${info.errors.length})` : ''}`);
+  }
+
+  /** Presses the buttons of every page once, at the first size. */
+  async buttons() {
+    const pages = [...new Map(this.views.map((v) => [v.url, v]).reverse()).values()].reverse();
+    const all = { pressed: 0, errors: [] };
+    for (const { url, name, width, height } of pages) {
+      try {
+        const { pressed, left, errors } = await this.browser.press(url, { width, height, wait: this.shooting.wait });
+        all.pressed += pressed;
+        all.errors.push(...errors.map((e) => (pages.length > 1 ? `${e} (${name})` : e)));
+        if (left > 0) this.log(`${name} has more buttons: ${left} of them were not pressed`);
+      } catch (e) { this.log(`Could not press the buttons of ${name}: ${e.message}`); }
+    }
+    return all;
+  }
+
+  /** Pictures of old versions take the most room, so only the newest ones are kept. The code of every version stays. */
+  async tidy() {
+    const fresh = new Set((await this.store.list(this.keep)).map((s) => s.id));
+    for (const f of await readdir(this.store.shots)) if (f.endsWith('.jpg') && !fresh.has(f.slice(0, 40))) await rm(join(this.store.shots, f), { force: true });
+  }
+
+  /** What you asked your AI for. It counts for an hour, so that a forgotten one does not name later changes. */
+  async asked() {
+    const file = join(this.store.dir, 'note');
+    const at = await stat(file).catch(() => null);
+    return at && Date.now() - at.mtimeMs < 3600000 ? readFile(file, 'utf8') : '';
   }
 
   /** Adds to each view how much it differs from the version before it. */
@@ -149,6 +190,7 @@ export class App {
     };
     return Promise.all((await this.store.list()).map(async (s) => {
       const more = await info(s.id);
+      if (!more.waiting && !more.missing && !done.has(`${s.id}.jpg`)) more.missing = 'The picture was removed to save space.';
       return { ...s, files: s.files.slice(0, 50), count: s.files.length, ...more, picture: !more.waiting && !more.missing && done.has(`${s.id}.jpg`) };
     }));
   }
@@ -156,7 +198,7 @@ export class App {
   async handle(req, res) {
     // Other websites must not read your pictures or press "go back": check the host and a secret token.
     if (![`127.0.0.1:${this.port}`, `localhost:${this.port}`].includes(req.headers.host)) return send(res, 403, { error: 'Forbidden' });
-    const { pathname } = new URL(req.url, 'http://localhost');
+    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     if (req.method === 'GET' && pathname === '/') return send(res, 200, this.page, 'text/html; charset=utf-8');
     if (req.method === 'GET' && pathname === '/api/list') return send(res, 200, { url: this.url, root: this.root, warnings: this.warnings(), items: await this.list() });
     const shot = pathname.match(/^\/shot\/([0-9a-f]{40}(?:-\d{1,3})?)\.jpg$/);
@@ -167,7 +209,7 @@ export class App {
     const back = pathname.match(/^\/api\/back\/([0-9a-f]{40})$/);
     if (req.method === 'POST' && back) {
       if (req.headers['x-vibelapse'] !== this.token) return send(res, 403, { error: 'Reload this page and try again' });
-      const result = await this.run(() => this.store.back(back[1]));
+      const result = await this.run(() => this.store.back(back[1], searchParams.getAll('only')));
       if (result.id) this.run(() => this.picture(result.id)).catch((e) => this.log(e.message));
       return send(res, 200, result);
     }

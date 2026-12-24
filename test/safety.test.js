@@ -113,3 +113,56 @@ test('a folder with its own Git inside does not stop the snapshots and is left a
   assert.equal(await read('in[ner]/b.txt'), 'mine');
   assert.ok(existsSync(join(root, 'in[ner]/.git')));
 });
+
+test('secrets that an older version stored are removed from every snapshot', async (t) => {
+  const { root, store, put, read } = await project(t);
+  const old = (...args) => execFileSync('git', ['--git-dir', store.gitDir, '--work-tree', root, '-c', 'user.name=x', '-c', 'user.email=x@localhost', ...args], { encoding: 'utf8' }).trim();
+  await put('credentials.json', 'hunter2'); await put('my ключ.pem', 'hunter2'); await put('a b.txt', 'one');
+  old('add', '-f', '-A', '--', 'credentials.json', '*.pem', 'a b.txt'); old('commit', '-qm', 'Start');
+  await put('a b.txt', 'two'); old('commit', '-qam', 'M 100644 abc credentials.json');
+  const ids = old('log', '--reverse', '--format=%H').split('\n');
+  await writeFile(join(store.shots, `${ids[1]}.jpg`), 'picture');
+  await rm(join(store.dir, 'never'));
+  const again = new Store(root);
+  await again.init();
+  assert.deepEqual(again.purged.sort(), ['credentials.json', 'my ключ.pem']);
+  const list = await again.list();
+  assert.deepEqual(list.map((s) => s.label), ['Start', 'M 100644 abc credentials.json']);
+  assert.equal(await readFile(join(store.shots, `${list[1].id}.jpg`), 'utf8'), 'picture');
+  assert.doesNotMatch(old('cat-file', '--batch-all-objects', '--batch'), /hunter2/);
+  await again.back(list[0].id);
+  assert.equal(await read('a b.txt'), 'one');
+  assert.equal(await read('credentials.json'), 'hunter2'); // the file itself is not touched
+  const third = new Store(root);
+  await third.init();
+  assert.equal(third.purged, undefined); // only once
+});
+
+test('goes back with one file or folder only', async (t) => {
+  const { root, store, put, read } = await project(t);
+  await mkdir(join(root, 'css'));
+  for (const f of ['a.txt', 'css/a.css', 'css2.txt']) await put(f, 'old');
+  const first = await store.save('Start');
+  for (const f of ['a.txt', 'css/a.css', 'css/new.css', 'css2.txt']) await put(f, 'newer');
+  assert.deepEqual((await store.back(first, ['css'])).changed.sort(), ['css/a.css', 'css/new.css']);
+  assert.equal(await read('css/a.css'), 'old');
+  assert.equal(existsSync(join(root, 'css/new.css')), false);
+  for (const f of ['a.txt', 'css2.txt']) assert.equal(await read(f), 'newer');
+});
+
+test('very large files and left out folders are not stored and not touched', async (t) => {
+  const { root, store, put, read } = await project(t);
+  await mkdir(join(root, 'models')); await put('models/x.txt', '1'); await put('grows.bin', 'small'); await put('a.txt', '1');
+  const first = await store.save('Start');
+  await writeFile(join(root, 'grows.bin'), Buffer.alloc(21 * 1024 * 1024));
+  await store.leaveOut(['models']);
+  const again = new Store(root);
+  await again.init();
+  await put('models/x.txt', '2'); await put('a.txt', '2');
+  await again.save('Change');
+  assert.deepEqual(again.big, ['grows.bin']);
+  assert.deepEqual(await again.lines('ls-files'), ['a.txt']);
+  assert.deepEqual((await again.back(first)).kept.sort(), ['grows.bin', 'models/x.txt']);
+  assert.equal(await read('models/x.txt'), '2');
+  assert.equal((await read('grows.bin')).length, 21 * 1024 * 1024);
+});

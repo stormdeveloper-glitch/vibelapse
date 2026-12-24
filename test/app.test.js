@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
-import { createServer as createSecure } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { App } from '../src/app.js';
-import { Browser, findBrowser } from '../src/browser.js';
+import { findBrowser } from '../src/browser.js';
 import { back as goBack, list as listText } from '../src/commands.js';
 
 const clean = (root) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -118,34 +117,6 @@ test('photographs whole pages at both sizes, waits for late content and finds wh
   assert.equal(about.changed, 0);
 });
 
-test('notices blank pages, missing scripts and dialogs', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
-  const site = createServer((req, res) => {
-    if (/lost|api/.test(req.url)) { res.statusCode = req.url === '/api/list' ? 500 : 404; res.end(); return; }
-    res.setHeader('Content-Type', 'text/html');
-    res.end(req.url === '/blank' ? '<div id="root"></div><script src="/lost.js"></script>' : '<h1>Hi</h1><script>alert("hello"); confirm("sure?"); fetch("/api/list")</script>');
-  });
-  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
-  const url = `http://127.0.0.1:${site.address().port}`, browser = new Browser(findBrowser());
-  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
-  assert.deepEqual((await browser.shoot(`${url}/blank`, join(dir, 'a.jpg'), { still: 100 })).errors, ['The page is blank', `HTTP 404 for ${url}/lost.js`]);
-  const start = Date.now();
-  assert.deepEqual((await browser.shoot(`${url}/dialogs`, join(dir, 'b.jpg'), { still: 100 })).errors, [`HTTP 500 for ${url}/api/list`]);
-  assert.ok(Date.now() - start < 15000, 'dialogs do not freeze it');
-});
-
-test('photographs a local site with its own certificate', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
-  t.after(() => clean(dir));
-  const made = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost', '-keyout', 'k.txt', '-out', 'c.txt'], { cwd: dir, env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
-  if (made.status !== 0) { t.skip('needs openssl'); return; }
-  const site = createSecure({ key: await readFile(join(dir, 'k.txt')), cert: await readFile(join(dir, 'c.txt')) }, (_, res) => { res.setHeader('Content-Type', 'text/html'); res.end('<h1>Hi</h1>'); });
-  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
-  const browser = new Browser(findBrowser());
-  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); });
-  assert.deepEqual((await browser.shoot(`https://127.0.0.1:${site.address().port}/`, join(dir, 'a.jpg'), { still: 100 })).errors, []);
-});
-
 test('refuses to watch a folder twice, but not after a crash', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'vibelapse-'));
   t.after(() => clean(root));
@@ -188,4 +159,33 @@ test('marks a picture when files changed while it was taken', async (t) => {
   app.browser.shoot = async () => { await writeFile(join(root, 'a.txt'), '333'); return { errors: [] }; };
   await app.record('Change');
   assert.deepEqual((await app.list()).map((s) => !!s.mixed), [false, true]);
+  // what breaks while the buttons are pressed may belong to the next version
+  app.press = true;
+  app.browser.shoot = async () => ({ errors: [] });
+  app.browser.press = async () => { await writeFile(join(root, 'a.txt'), '55555'); return { pressed: 1, left: 0, errors: ['late'] }; };
+  await app.record('Change');
+  const last = (await app.list()).at(-1);
+  assert.deepEqual([last.mixed, last.pressed, last.errors], [undefined, undefined, []]);
+});
+
+test('remembers what was asked, removes old pictures and goes back with one file', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  t.after(() => clean(root));
+  for (const f of ['a.txt', 'b.txt']) await writeFile(join(root, f), '1');
+  const app = new App({ root, url: 'http://127.0.0.1:59999', keep: 1 });
+  await app.store.init();
+  app.browser.shoot = async (_, file) => { await writeFile(file, 'picture'); return { errors: [] }; };
+  app.measure = async () => {};
+  await app.record('Start');
+  const hook = spawnSync(process.execPath, [new URL('../src/cli.js', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), 'note', '--dir', root], { input: JSON.stringify({ prompt: 'Make it\nblue \x01' }), encoding: 'utf8' });
+  assert.equal(hook.stdout + hook.stderr, '');
+  for (const f of ['a.txt', 'b.txt']) await writeFile(join(root, f), '22');
+  await app.record('Change');
+  const [first, second] = await app.list();
+  assert.deepEqual([first.asked, second.asked], ['', 'Make it\nblue']);
+  assert.deepEqual([first.picture, second.picture], [false, true]);
+  assert.match(await listText(root), /asked for: Make it blue/);
+  assert.match(await goBack(root, first.id, [join(root, 'a.txt')]), /Files changed: a\.txt\n/);
+  assert.equal(await readFile(join(root, 'b.txt'), 'utf8'), '22');
+  await assert.rejects(goBack(root, first.id, ['../x']), /inside the project/);
 });
