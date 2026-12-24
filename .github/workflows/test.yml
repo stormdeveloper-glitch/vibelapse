@@ -13,7 +13,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         node: [20, 24]
         include:
-          - { os: macos-latest, node: 24 } # one job: GitHub often had no second Mac free and cancelled it after 15 minutes
+          - { os: macos-15-intel, node: 24 } # GitHub is short of arm64 Macs and cancels jobs that wait 15 minutes for one
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
