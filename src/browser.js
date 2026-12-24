@@ -111,6 +111,7 @@ export class Browser {
     };
     try {
       await Promise.all([on('Page.enable'), on('Runtime.enable'), on('Network.enable'),
+        on('Emulation.setFocusEmulationEnabled', { enabled: true }), // of two open tabs one counts as hidden, and a hidden page draws no animation or 3D
         on('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 }),
         on('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })]); // decoration that never stops would look like a change every time
       if (LOCAL.test(new URL(url).hostname)) await on('Security.setIgnoreCertificateErrors', { ignore: true }); // local HTTPS signs its own certificate
@@ -126,25 +127,48 @@ export class Browser {
    * `wait` is an extra pause in ms, `still` is how long nothing may change, `patience` is when to give up on a page that keeps moving.
    */
   shoot(url, file, { width = 1280, height = 800, full = true, wait: pause = 0, still = 1200, patience = 8000 } = {}) {
-    return this.tab(url, { width, height }, async ({ on, go, errors, requests }) => {
+    let workers;
+    return this.tab(url, { width, height }, async ({ on, go, errors, requests, sessionId }) => {
+      const inside = new Set([sessionId]);
+      workers = ({ method, params, sessionId: from }) => { // what workers load belongs to the page too, 3D models for example
+        if (!inside.has(from)) return;
+        if (method === 'Target.attachedToTarget') {
+          inside.add(params.sessionId);
+          this.send('Network.enable', {}, params.sessionId).catch(() => {}).then(() => this.send('Runtime.runIfWaitingForDebugger', {}, params.sessionId)).catch(() => {});
+        }
+        if (from === sessionId) return;
+        if (method === 'Network.requestWillBeSent' && params.type !== 'EventSource') requests.set(params.requestId, params.request.url);
+        if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') requests.delete(params.requestId);
+      };
+      this.listeners.add(workers);
+      await on('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
       await go();
       await wait(pause);
       const settled = async (still) => { // nothing on its way and the same picture for a while
-        const end = Date.now() + patience;
-        for (let last = '', since = 0; Date.now() < end; await wait(Math.min(still, 100))) {
+        const start = Date.now();
+        for (let last = '', since = 0, busy = 0; Date.now() - start < patience + Math.min(busy, patience * 2); await wait(Math.min(still, 100))) {
+          const asked = Date.now(); // a page that is busy, unpacking a 3D model for example, also stands still: that time does not count
+          await on('Runtime.evaluate', { awaitPromise: true, expression: 'new Promise((r) => { requestAnimationFrame(() => setTimeout(r)); })' }).catch(() => {});
+          busy += Date.now() - asked;
+          since += Date.now() - asked;
           const { data } = await on('Page.captureScreenshot', { format: 'jpeg', quality: 50 }); // without `clip`, which makes it 15 times slower
           if (data !== last || requests.size) { last = data; since = Date.now(); } else if (Date.now() - since >= still) return true;
         }
         return false;
       };
+      // parts marked with content-visibility: auto stay empty outside the screen, also in a picture of the whole page
+      const show = () => on('Runtime.evaluate', { expression: "for (const e of document.querySelectorAll('*')) if (getComputedStyle(e).contentVisibility === 'auto') e.style.setProperty('content-visibility', 'visible', 'important')" }).catch(() => {});
       let calm = await settled(still);
-      if (full) { // scroll through once, so that lazy pictures load and sections that appear on scroll are there
+      if (full) {
+        await show();
+        // scroll through once, so that lazy pictures load and sections that appear on scroll are there
         await on('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
           for (let y = innerHeight; y < Math.min(document.documentElement.scrollHeight, ${TALLEST}); y += innerHeight) {
             scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 120));
           }
           if (scrollY) { await new Promise((r) => setTimeout(r, 800)); scrollTo({ top: 0, behavior: 'instant' }); } // let the last section finish appearing
         })()` }).catch(() => {}); // the page may navigate meanwhile
+        await show(); // what was added on the way
         if (calm) calm = await settled(Math.min(still, 500));
       }
       const overlay = await on('Runtime.evaluate', { returnByValue: true, expression: "document.querySelector('vite-error-overlay')?.shadowRoot?.querySelector('.message-body')?.textContent || ''" });
@@ -156,7 +180,7 @@ export class Browser {
       const { data } = await on('Page.captureScreenshot', { format: 'jpeg', quality: 82, clip, captureBeyondViewport: full });
       await writeFile(file, Buffer.from(data, 'base64'));
       return { errors: [...new Set(errors.map((e) => String(e).slice(0, 300)))].slice(0, 10), moving: !calm, screen: screen.clientHeight };
-    });
+    }).finally(() => this.listeners.delete(workers));
   }
 
   /**

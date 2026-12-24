@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { parse, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { App, answers } from './app.js';
 import { findBrowser } from './browser.js';
-import { back, check, hook, list, note } from './commands.js';
+import { back, check, hook, list, note, stop as end } from './commands.js';
 
 const HELP = `vibelapse - a visual time machine for AI-coded websites
 
@@ -15,6 +15,7 @@ Usage: vibelapse [address] [more pages] [options]   Watch this project and open 
        vibelapse check                 Photograph the newest change now and report new problems
        vibelapse back <id> [files]     Go back to a snapshot, or only with some files or folders
        vibelapse note <text>           Remember what you asked your AI for, next to the changes that follow
+       vibelapse stop                  Stop the vibelapse that watches this folder
        vibelapse hook                  For Claude Code hooks, see docs/agents.md
 
   address          Your running site, for example http://localhost:3000
@@ -68,12 +69,12 @@ if (positionals[0] === 'hook') {
   if (complaint) console.error(complaint);
   process.exit(complaint ? 2 : 0); // 2 tells Claude Code to go on, with this text
 }
-if (['list', 'check', 'back', 'note'].includes(positionals[0])) {
+if (['list', 'check', 'back', 'note', 'stop'].includes(positionals[0])) {
   const [what, first, ...files] = positionals;
   try {
     if (what === 'note') await note(root, positionals.slice(1).join(' ')); // silent: hooks show what is printed to the AI
     else {
-      const answer = await (what === 'list' ? list(root, opt) : what === 'check' ? check(root, opt) : back(root, first, files));
+      const answer = await (what === 'list' ? list(root, opt) : what === 'check' ? check(root, opt) : what === 'stop' ? end(root) : back(root, first, files));
       await new Promise((r) => { process.stdout.write(`${answer.text ?? answer}\n`, r); }); // all of it, also into a pipe
       if (answer.ok === false) process.exit(1);
     }
@@ -108,6 +109,21 @@ const app = new App({ root, press: opt.click, keep, url, bin, port, paths, size:
 let stopping = false;
 const stop = async () => { if (stopping) process.exit(1); stopping = true; await app.stop(); process.exit(0); };
 process.on('SIGINT', stop).on('SIGTERM', stop);
+app.quit = stop;
+if (process.platform === 'win32') watchStarters();
+
+/** Windows does not tell a program that the npx or cmd which started it was killed. They live as long as we do, so if one is gone, we were meant to end too. */
+function watchStarters() {
+  execFile('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (error, out) => {
+    if (error) return; // "vibelapse stop" still works
+    const all = new Map(JSON.parse(out).map((p) => [p.ProcessId, p])), starters = [];
+    // only the wrappers: a shell or an agent that started us in the background may end while we go on
+    const wrapper = (p) => p && (/^(cmd|node)\.exe$/i.test(p.Name) ? /npx|vibelapse/i.test(p.CommandLine) : /^(ba)?sh\.exe$/i.test(p.Name) && /\.exe"? "?[^"]*[\\/](npx|vibelapse)"? /.test(`${p.CommandLine} `));
+    for (let p = all.get(process.ppid); wrapper(p) && !starters.includes(p.ProcessId); p = all.get(p.ParentProcessId)) starters.push(p.ProcessId);
+    const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+    setInterval(() => { if (!stopping && starters.some(gone)) stop(); }, 2000).unref();
+  });
+}
 
 console.log(`Watching ${root}\nTaking pictures of ${[url, ...paths].join(', ')}`);
 try { if (skip.length) await app.store.leaveOut(skip); await app.start(); } catch (e) {
