@@ -29,7 +29,7 @@ You need [Node.js](https://nodejs.org) 20 or newer, [Git](https://git-scm.com), 
 - **Pictures of every change.** It waits until the files stop changing, saves the code, waits until the page is still, and photographs all of it, at desktop and phone size.
 - **It finds the difference for you.** Each version shows how much of the page looks different, with boxes around the places that changed.
 - **Then and now.** Drag the line to compare any version with the current one.
-- **It can press your buttons.** Start it with `--click`, and it also fills in the forms and presses the buttons after each change, and reports what breaks. Nothing is sent: orders, messages and deletions are stopped before they reach a server.
+- **It can press your buttons.** Start it with `--click`, and it also fills in the forms and presses the buttons after each change, and reports what breaks. Requests that send data are stopped before they reach a server. Plain GET requests go through, so do not use it if a link or button changes something that way.
 - **It knows what you asked.** Each version can show the request that led to it. [Set it up](#show-what-you-asked) once.
 - **Errors are marked.** A crash, a logged error, a missing file, a failed request or a blank page gives the picture a red label.
 - **Light and dark.** The timeline follows your system.
@@ -95,7 +95,7 @@ With any other tool, run `vibelapse note "make the button blue"` yourself. A not
 | `--no-phone` | Skip the extra phone pictures (`390x844`) |
 | `--first-screen` | Photograph only the top of each page |
 | `--wait <seconds>` | Wait longer before each picture, for example for an intro that stands still |
-| `--click` | Also fill in forms and press buttons, up to 20 on each page. Nothing is sent |
+| `--click` | Also fill in forms and press buttons, up to 20 on each page. Requests that send data are stopped, plain GET requests are not |
 | `--skip <folder>` | Leave a folder or file out of the snapshots. Remembered in `.vibelapse/skip` |
 | `--keep <number>` | Keep the pictures of this many versions. Default: `200`. The code of older ones stays |
 | `--port <number>` | Port of the timeline. Default: `4900` |

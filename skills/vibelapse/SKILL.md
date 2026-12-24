@@ -16,7 +16,7 @@ Below, `vibelapse` means the installed command. If it is not installed, use `npx
 Run `vibelapse check`. If it says vibelapse is not running:
 
 1. Make sure the dev server is running, and note its address.
-2. Start `vibelapse http://localhost:3000 --no-open` with the right address, plus other pages you will work on (`about pricing`), **as a background process**. It does not exit by itself. If you will work on buttons or forms, add `--click`: it presses them after each change, reports errors, and sends nothing.
+2. Start `vibelapse http://localhost:3000 --no-open` with the right address, plus other pages you will work on (`about pricing`), **as a background process**. It does not exit by itself. If you will work on buttons or forms, add `--click`: it presses them after each change and reports errors. Requests that send data (POST, PUT, DELETE) are stopped, but GET requests go through: do not use it if a button or link changes something with GET, such as `/delete?id=5`.
 3. Tell the user the timeline is at http://localhost:4900.
 
 Start it before your first edit, so there is a version to compare with and go back to.
