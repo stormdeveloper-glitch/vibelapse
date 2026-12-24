@@ -46,7 +46,7 @@ Pictures cost tokens. Check once per finished change, not after every small edit
 
 ## When you are done
 
-Leave it running if the user looks at the timeline. If you started it and nobody needs it any more, run `vibelapse stop`.
+Leave it running if the user looks at the timeline. If you started it and nobody needs it any more, run `vibelapse stop`. Do not only kill the background task or shell you started it in: on Windows vibelapse can go on running without it.
 
 ## Know the limits
 

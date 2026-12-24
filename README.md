@@ -66,7 +66,7 @@ The skills use these commands. You can use them too:
 | `vibelapse list` | Shows the last versions as text |
 | `vibelapse back <id> [files]` | Goes back to a version, or brings back only the files or folders you name |
 | `vibelapse note "<text>"` | Says what the next changes are for |
-| `vibelapse stop` | Stops the vibelapse of this folder, also one that was left behind in the background |
+| `vibelapse stop` | Stops the vibelapse of this folder, also one that was left behind in the background, for example after an agent's background task was killed |
 
 `check` and `list` also answer with `--json`. In Claude Code, a hook can check every finished answer and send Claude back to work if the page broke. See [vibelapse for coding agents](docs/agents.md).
 

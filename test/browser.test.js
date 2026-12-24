@@ -55,6 +55,22 @@ test('waits for late 3D, also in two tabs at once, and draws every part of a lon
   assert.ok(!moving, 'a page with a worker comes to rest');
 });
 
+test('waits for slow lazy pictures on a page that never stops moving', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  let sent = 0;
+  const site = createServer((req, res) => {
+    if (req.url.startsWith('/slow')) { setTimeout(() => { sent++; res.setHeader('Content-Type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'); }, 2000); return; }
+    res.setHeader('Content-Type', 'text/html');
+    res.end(`<style>@keyframes a { to { transform: translateX(300px) } } b { display: block; width: 50px; height: 50px; background: blue; animation: a 1s infinite alternate } img { display: block; margin-top: 4000px }</style><b></b>${[1, 2].map((n) => `<img loading="lazy" src="/slow${n}">`).join('')}`);
+  });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  const browser = new Browser(findBrowser());
+  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
+  const { moving } = await browser.shoot(`http://127.0.0.1:${site.address().port}/`, join(dir, 'a.jpg'), { patience: 5000 });
+  assert.ok(moving);
+  assert.equal(sent, 2, 'both pictures arrived before the photo');
+});
+
 test('photographs a local site with its own certificate', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
   t.after(() => clean(dir));
