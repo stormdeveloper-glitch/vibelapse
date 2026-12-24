@@ -156,9 +156,13 @@ test('marks a picture when files changed while it was taken', async (t) => {
   app.browser.shoot = async () => ({ errors: [] });
   await app.record('Start');
   await writeFile(join(root, 'a.txt'), '22');
-  app.browser.shoot = async () => { await writeFile(join(root, 'a.txt'), '333'); return { errors: [] }; };
+  app.browser.shoot = async () => { await writeFile(join(root, 'a.txt'), '333'); return { errors: ['broken'] }; };
   await app.record('Change');
   assert.deepEqual((await app.list()).map((s) => !!s.mixed), [false, true]);
+  assert.deepEqual((await app.list()).at(-1).errors, ['broken']);
+  app.browser.shoot = async () => ({ errors: ['broken'] });
+  assert.deepEqual((await app.check()).new_errors, ['broken'], 'a mixed picture is not proof that the error is old');
+  await writeFile(join(root, 'a.txt'), '4444');
   // what breaks while the buttons are pressed may belong to the next version
   app.press = true;
   app.browser.shoot = async () => ({ errors: [] });

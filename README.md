@@ -58,15 +58,16 @@ Looking at pictures uses some of your AI's tokens. vibelapse itself uses none.
 
 Using ChatGPT, Claude or Gemini in a browser, without access to your files? Paste [this text](docs/chat-ai.md) into the chat.
 
-The skills use two commands. You can use them too:
+The skills use these commands. You can use them too:
 
-```sh
-npx github:stormdeveloper-glitch/vibelapse list
-npx github:stormdeveloper-glitch/vibelapse back <id>
-npx github:stormdeveloper-glitch/vibelapse back <id> src/header.css
-```
+| Command | What it does |
+|---|---|
+| `vibelapse check` | Photographs the newest change now and reports new problems. Exit code 1 if there are any |
+| `vibelapse list` | Shows the last versions as text |
+| `vibelapse back <id> [files]` | Goes back to a version, or brings back only the files or folders you name |
+| `vibelapse note "<text>"` | Says what the next changes are for |
 
-The last one brings back only the files or folders you name.
+`check` and `list` also answer with `--json`. In Claude Code, a hook can check every finished answer and send Claude back to work if the page broke. See [vibelapse for coding agents](docs/agents.md).
 
 ## Show what you asked
 

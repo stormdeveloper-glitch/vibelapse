@@ -6,14 +6,16 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { App, answers } from './app.js';
 import { findBrowser } from './browser.js';
-import { back, list, note } from './commands.js';
+import { back, check, hook, list, note } from './commands.js';
 
 const HELP = `vibelapse - a visual time machine for AI-coded websites
 
 Usage: vibelapse [address] [more pages] [options]   Watch this project and open the timeline
        vibelapse list                  Show the last snapshots as text
+       vibelapse check                 Photograph the newest change now and report new problems
        vibelapse back <id> [files]     Go back to a snapshot, or only with some files or folders
        vibelapse note <text>           Remember what you asked your AI for, next to the changes that follow
+       vibelapse hook                  For Claude Code hooks, see docs/agents.md
 
   address          Your running site, for example http://localhost:3000
                    Left out: looks at common dev server ports and asks
@@ -30,6 +32,7 @@ Options:
   --keep <number>  Pictures to keep, of the newest versions (default: 200)
   --port <number>  Port of the timeline page (default: 4900)
   --no-open        Do not open the timeline in your browser
+  --json           Answer list and check as data
   --help           Show this text`;
 const PORTS = [5173, 3000, 3001, 8080, 4200, 4321, 8000, 5000];
 
@@ -39,7 +42,7 @@ const title = (url) => fetch(url, { signal: AbortSignal.timeout(3000) }).then((r
 let args;
 try {
   args = parseArgs({ allowPositionals: true, options: { dir: { type: 'string', default: '.' }, size: { type: 'string', default: '1280x800' },
-    port: { type: 'string', default: '4900' }, 'no-open': { type: 'boolean' },
+    port: { type: 'string', default: '4900' }, 'no-open': { type: 'boolean' }, json: { type: 'boolean' },
     'no-phone': { type: 'boolean' }, 'first-screen': { type: 'boolean' }, wait: { type: 'string', default: '0' },
     click: { type: 'boolean' }, skip: { type: 'string', multiple: true, default: [] }, keep: { type: 'string', default: '200' }, help: { type: 'boolean', short: 'h' } } });
 } catch (e) { fail(`${e.message}\n\n${HELP}`); }
@@ -58,11 +61,22 @@ const keep = Number(opt.keep);
 if (!Number.isInteger(keep) || keep < 1) fail('--keep must be a whole number from 1');
 const skip = opt.skip.map((f) => relative(root, resolve(root, f)).replaceAll('\\', '/'));
 if (skip.some((f) => !f || f.startsWith('..'))) fail('--skip must name something inside the project');
-if (['list', 'back', 'note'].includes(positionals[0])) {
+if (positionals[0] === 'hook') {
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  const complaint = await hook(input).catch(() => ''); // a hook must never get in the way because of its own trouble
+  if (complaint) console.error(complaint);
+  process.exit(complaint ? 2 : 0); // 2 tells Claude Code to go on, with this text
+}
+if (['list', 'check', 'back', 'note'].includes(positionals[0])) {
   const [what, first, ...files] = positionals;
   try {
     if (what === 'note') await note(root, positionals.slice(1).join(' ')); // silent: hooks show what is printed to the AI
-    else console.log(await (what === 'list' ? list(root) : back(root, first, files)));
+    else {
+      const answer = await (what === 'list' ? list(root, opt) : what === 'check' ? check(root, opt) : back(root, first, files));
+      await new Promise((r) => { process.stdout.write(`${answer.text ?? answer}\n`, r); }); // all of it, also into a pipe
+      if (answer.ok === false) process.exit(1);
+    }
   } catch (e) { fail(e.message); }
   process.exit(0);
 }
