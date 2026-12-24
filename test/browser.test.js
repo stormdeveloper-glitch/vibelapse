@@ -26,6 +26,35 @@ test('notices blank pages, missing scripts and dialogs', async (t) => {
   assert.ok(Date.now() - start < 15000, 'dialogs do not freeze it');
 });
 
+test('waits for late 3D, also in two tabs at once, and draws every part of a long page', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  const box = '<body style="margin:0"><canvas id="c" width="600" height="600"></canvas><script>const draw = () => { const x = c.getContext("2d"); x.fillStyle = "red"; x.fillRect(0, 0, 600, 600); };';
+  const rows = (style) => `<style>div { height: 300px; font-size: 90px; ${style} }</style>${Array.from({ length: 20 }, (_, i) => `<div>ROW ${i}</div>`).join('')}`;
+  const pages = {
+    '/ready': `${box} draw()</script>`,
+    '/frames': `${box} let n = 0; (function next() { if (++n > 20) draw(); else requestAnimationFrame(next); })()</script>`, // a hidden tab gets no frames
+    '/busy': `${box} setTimeout(() => { const end = Date.now() + 2000; while (Date.now() < end); setTimeout(draw, 200); }, 300)</script>`,
+    '/worker': `${box} new Worker("/worker.js").onmessage = draw</script>`,
+    '/plain': rows(''),
+    '/lazy': rows('content-visibility: auto; contain-intrinsic-size: 300px'),
+  };
+  const site = createServer((req, res) => {
+    if (req.url === '/model') { setTimeout(() => res.end('x'), 2000); return; }
+    res.setHeader('Content-Type', req.url === '/worker.js' ? 'text/javascript' : 'text/html');
+    res.end(req.url === '/worker.js' ? 'fetch("/model").then((r) => r.text()).then(() => postMessage(1))' : pages[req.url]);
+  });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  const browser = new Browser(findBrowser()), file = (name) => join(dir, `${name}.jpg`);
+  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
+  const shoot = (page, name = page) => browser.shoot(`http://127.0.0.1:${site.address().port}/${page}`, file(name), { still: 600 });
+  await shoot('ready');
+  await Promise.all([shoot('frames', 'one'), shoot('frames', 'two')]);
+  const [, { moving }] = await Promise.all([shoot('busy'), shoot('worker')]);
+  await Promise.all([shoot('plain'), shoot('lazy')]);
+  for (const [a, b] of [['ready', 'one'], ['ready', 'two'], ['ready', 'busy'], ['ready', 'worker'], ['plain', 'lazy']]) assert.equal((await browser.compare(file(a), file(b))).changed, 0, `${b} looks like ${a}`);
+  assert.ok(!moving, 'a page with a worker comes to rest');
+});
+
 test('photographs a local site with its own certificate', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
   t.after(() => clean(dir));

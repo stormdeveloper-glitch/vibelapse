@@ -13,7 +13,7 @@ Please keep vibelapse free of dependencies, and keep the text simple: many users
 - `src/app.js`: watches the project and serves the timeline
 - `src/page.html`: the timeline itself
 - `src/cli.js`: the command
-- `src/commands.js`: what agents and terminals use: `check`, `list`, `back`, `note`, `hook`
+- `src/commands.js`: what agents and terminals use: `check`, `list`, `back`, `note`, `hook`, `stop`
 - `skills/`: instructions for AI agents
 
 A change to `store.js` needs a test. It must never lose someone's work: see `test/safety.test.js`.

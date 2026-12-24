@@ -66,6 +66,7 @@ The skills use these commands. You can use them too:
 | `vibelapse list` | Shows the last versions as text |
 | `vibelapse back <id> [files]` | Goes back to a version, or brings back only the files or folders you name |
 | `vibelapse note "<text>"` | Says what the next changes are for |
+| `vibelapse stop` | Stops the vibelapse of this folder, also one that was left behind in the background |
 
 `check` and `list` also answer with `--json`. In Claude Code, a hook can check every finished answer and send Claude back to work if the page broke. See [vibelapse for coding agents](docs/agents.md).
 
@@ -123,6 +124,7 @@ The timeline is only reachable from your own computer.
 - It sees only the pages you name.
 - `--click` finds buttons that cause an error, not buttons that do nothing or do the wrong thing. It does not press what appears only after a press, such as buttons inside a menu.
 - `--click` stops requests that send data (POST, PUT, DELETE and so on) and WebSocket messages. A plain GET request goes through, so do not use it on a site where opening an address deletes something. WebSocket messages from workers or frames are not stopped.
+- A page that loads something long after it looks finished can still be photographed too early. `--wait` helps.
 - Pages longer than 10,000 pixels are cut there.
 - Animations are photographed in their "reduced motion" form, so that they do not look like changes. A page that never stops moving is marked.
 - A 401 answer is not reported, because most sites use it to find out that nobody is signed in.

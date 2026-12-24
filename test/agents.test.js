@@ -1,6 +1,6 @@
 // What a coding agent sees, through the real command.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -57,4 +57,27 @@ test('an agent can check its work, name it, and is told once when it broke the p
   assert.match(stop.err, /New page error: ReferenceError: nope/);
   assert.equal((await hook({ hook_event_name: 'Stop', stop_hook_active: true })).code, 0); // once, no endless loop
   assert.match((await run(['list'])).out, /asked for: Make the title blue/);
+});
+
+test('ends with "vibelapse stop", and on Windows also when the program that started it is killed', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vibelapse-')), dir = join(root, '.vibelapse');
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }));
+  await writeFile(join(root, 'a.txt'), '1');
+  const until = async (done, what) => { for (let k = 0; !done(); k++) { assert.ok(k < 200, what); await new Promise((r) => { setTimeout(r, 200); }); } };
+  const args = [cli, 'http://127.0.0.1:9', '--no-open', '--port', '4987', '--dir', root];
+  const first = spawn(process.execPath, args, { stdio: 'ignore' });
+  await until(() => existsSync(join(dir, 'server.json')), 'it starts');
+  const { stdout } = spawnSync(process.execPath, [cli, 'stop', '--dir', root], { encoding: 'utf8' });
+  assert.match(stdout, /vibelapse stopped/);
+  await until(() => first.exitCode !== null, 'it ends');
+  assert.equal(first.exitCode, 0);
+
+  if (process.platform !== 'win32') return;
+  const starter = spawn(process.env.ComSpec, ['/d', '/c', 'node', ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  starter.stdout.on('data', (d) => { out += d; });
+  await until(() => out.includes('Timeline:'), 'it starts again'); // by then it knows who started it
+  assert.ok(existsSync(join(dir, 'lock')));
+  starter.kill();
+  await until(() => !existsSync(join(dir, 'lock')), 'it notices that its starter is gone');
 });

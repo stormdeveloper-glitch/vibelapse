@@ -44,6 +44,10 @@ Pictures cost tokens. Check once per finished change, not after every small edit
 
 `vibelapse back <id> <file or folder>` returns only what you name. Name only files you changed. To undo one small mistake, edit the file instead.
 
+## When you are done
+
+Leave it running if the user looks at the timeline. If you started it and nobody needs it any more, run `vibelapse stop`.
+
 ## Know the limits
 
 - It sees only the pages it was started with. Without `--click` it presses nothing. With it, buttons that do nothing or do the wrong thing still go unnoticed, so test what you built.

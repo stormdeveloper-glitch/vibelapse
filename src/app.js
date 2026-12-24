@@ -40,7 +40,7 @@ export class App {
       try { await writeFile(file, String(process.pid), { flag: 'wx' }); break; } catch (e) {
         if (e.code !== 'EEXIST') throw e;
         const pid = Number(await readFile(file, 'utf8').catch(() => ''));
-        if (again || (pid && alive(pid))) throw new Error(`vibelapse already watches this folder. Use that one, or stop it first.\nIf you are sure it is not running, delete ${file}`);
+        if (again || (pid && alive(pid))) throw new Error(`vibelapse already watches this folder. Use that one, or stop it first: vibelapse stop\nIf you are sure it is not running, delete ${file}`);
         await rm(file, { force: true }); // left behind by a crash
       }
     }
@@ -224,6 +224,11 @@ export class App {
     if (req.method === 'POST' && pathname === '/api/check') {
       if (req.headers['x-vibelapse'] !== this.token) return send(res, 403, { error: 'Forbidden' });
       return send(res, 200, await this.run(() => this.check()));
+    }
+    if (req.method === 'POST' && pathname === '/api/stop') {
+      if (req.headers['x-vibelapse'] !== this.token) return send(res, 403, { error: 'Forbidden' });
+      send(res, 200, {});
+      return this.quit?.();
     }
     const back = pathname.match(/^\/api\/back\/([0-9a-f]{40})$/);
     if (req.method === 'POST' && back) {

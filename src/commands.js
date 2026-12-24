@@ -1,4 +1,4 @@
-// The timeline for terminals and AI agents: list, check, back, note and hook.
+// The timeline for terminals and AI agents: list, check, back, note, hook and stop.
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
@@ -68,6 +68,16 @@ export async function check(root, { json: asData = false } = {}) {
     ...(s.mixed ? ['Files changed while the pictures were taken. Run check again when you are done editing.'] : []),
     ...s.warnings,
   ].join('\n') };
+}
+
+/** Ends the vibelapse that watches this folder, also one that was left behind without a window. */
+export async function stop(root) {
+  const app = new App({ root }), live = await running(app);
+  if (!live) return 'vibelapse is not running in this folder.';
+  await live.call('/api/stop');
+  for (let k = 0; k < 150 && existsSync(app.address); k++) await new Promise((r) => { setTimeout(r, 200); }); // it finishes the picture it is taking
+  if (existsSync(app.address)) throw new Error('vibelapse is still busy. Try again in a moment.');
+  return 'vibelapse stopped. The snapshots stay in .vibelapse';
 }
 
 /** For Claude Code hooks. Notes each request, and sends the agent back to work once if it leaves the page broken. */
