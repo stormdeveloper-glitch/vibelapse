@@ -71,6 +71,19 @@ test('waits for slow lazy pictures on a page that never stops moving', async (t)
   assert.equal(sent, 2, 'both pictures arrived before the photo');
 });
 
+test('counts the images that had not loaded', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  const site = createServer((req, res) => {
+    if (req.url.startsWith('/never') || req.url === '/poll') return;
+    res.setHeader('Content-Type', 'text/html');
+    res.end('<h1>Hi</h1><img loading="lazy" style="display:block;margin-top:4000px" src="/never1"><img loading="lazy" src="/never2"><script>onload = () => fetch("/poll")</script>');
+  });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  const browser = new Browser(findBrowser());
+  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
+  assert.equal((await browser.shoot(`http://127.0.0.1:${site.address().port}/`, join(dir, 'a.jpg'), { still: 100, patience: 1500 })).late, 2);
+});
+
 test('scrolls no further before a page that draws late has drawn', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'vibelapse-')), drawn = new Set();
   const site = createServer((req, res) => {

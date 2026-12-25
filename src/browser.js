@@ -129,13 +129,14 @@ export class Browser {
   shoot(url, file, { width = 1280, height = 800, full = true, wait: pause = 0, still = 1200, patience = 8000 } = {}) {
     let workers;
     return this.tab(url, { width, height }, async ({ on, go, errors, requests, sessionId }) => {
-      const inside = new Set([sessionId]);
+      const inside = new Set([sessionId]), images = new Set();
       workers = ({ method, params, sessionId: from }) => { // what workers load belongs to the page too, 3D models for example
         if (!inside.has(from)) return;
         if (method === 'Target.attachedToTarget') {
           inside.add(params.sessionId);
           this.send('Network.enable', {}, params.sessionId).catch(() => {}).then(() => this.send('Runtime.runIfWaitingForDebugger', {}, params.sessionId)).catch(() => {});
         }
+        if (method === 'Network.requestWillBeSent' && params.type === 'Image') images.add(params.requestId);
         if (from === sessionId) return;
         if (method === 'Network.requestWillBeSent' && params.type !== 'EventSource') requests.set(params.requestId, params.request.url);
         if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') requests.delete(params.requestId);
@@ -184,9 +185,10 @@ export class Browser {
       if (blank.result.value) errors.unshift('The page is blank');
       const { cssContentSize: all, cssLayoutViewport: screen } = await on('Page.getLayoutMetrics');
       const clip = { x: 0, y: 0, width: screen.clientWidth, height: full ? Math.max(screen.clientHeight, Math.min(Math.ceil(all.height), TALLEST)) : screen.clientHeight, scale: 1 };
+      const late = [...images].filter((id) => requests.has(id)).length; // still on their way
       const { data } = await on('Page.captureScreenshot', { format: 'jpeg', quality: 82, clip, captureBeyondViewport: full });
       await writeFile(file, Buffer.from(data, 'base64'));
-      return { errors: [...new Set(errors.map((e) => String(e).slice(0, 300)))].slice(0, 10), moving: !calm, screen: screen.clientHeight };
+      return { errors: [...new Set(errors.map((e) => String(e).slice(0, 300)))].slice(0, 10), moving: !calm, late, screen: screen.clientHeight };
     }).finally(() => this.listeners.delete(workers));
   }
 
