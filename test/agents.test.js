@@ -57,6 +57,17 @@ test('an agent can check its work, name it, and is told once when it broke the p
   assert.match(stop.err, /New page error: ReferenceError: nope/);
   assert.equal((await hook({ hook_event_name: 'Stop', stop_hook_active: true })).code, 0); // once, no endless loop
   assert.match((await run(['list'])).out, /asked for: Make the title blue/);
+
+  const page = await readFile(file, 'utf8');
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Fix it' });
+  await writeFile(file, page.replace(' nope()', ''));
+  assert.equal((await run(['check'])).code, 0);
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Something else' });
+  await writeFile(file, page);
+  const again = await run(['check']);
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /seen before, but not in the last version: ReferenceError: nope/);
+  assert.match(again.out, /errors that were there before: 1/);
 });
 
 test('ends with "vibelapse stop", and on Windows also when the program that started it is killed', async (t) => {
