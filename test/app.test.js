@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { App } from '../src/app.js';
 import { findBrowser } from '../src/browser.js';
-import { back as goBack, list as listText } from '../src/commands.js';
+import { back as goBack, list as listText, problems } from '../src/commands.js';
 
 const clean = (root) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 const until = async (check) => {
@@ -193,4 +193,33 @@ test('remembers what was asked, removes old pictures and goes back with one file
   assert.match(await goBack(root, first.id, [join(root, 'a.txt')]), /Files changed: a\.txt\n/);
   assert.equal(await readFile(join(root, 'b.txt'), 'utf8'), '22');
   await assert.rejects(goBack(root, first.id, ['../x']), /inside the project/);
+});
+
+test('knows late old errors, and does not blame the site when only the picture failed', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  const site = createServer((_, res) => { res.end('hi'); });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  t.after(async () => { clearTimeout(app.idle); site.close(); site.closeAllConnections(); await clean(root); });
+  const app = new App({ root, url: `http://127.0.0.1:${site.address().port}` });
+  let errors = [], failure, taken = 0, n = 0;
+  app.browser = { sleep() {}, compare: async () => ({ changed: 0, boxes: [] }), shoot: async (_, file) => { taken++; if (failure) throw failure; await writeFile(file, 'x'); return { errors, moving: false, late: 0 }; } };
+  await app.store.init();
+  const change = async () => { await writeFile(join(root, 'a.txt'), String(n++)); return app.check(); };
+  errors = ['old']; await change();
+  errors = []; await change(); // its answer came too late for this picture
+  errors = ['old', 'fresh'];
+  assert.deepEqual((await change()).new_errors, ['fresh']);
+  errors = [];
+  for (let k = 0; k < 5; k++) await change();
+  errors = ['old'];
+  assert.deepEqual((await change()).new_errors, ['old'], 'back after a long time');
+
+  failure = new Error('Page.captureScreenshot took too long'); taken = 0;
+  const busy = await change(), tries = taken;
+  assert.match(busy.missing, /took too long/);
+  assert.deepEqual(problems(busy), []);
+  await app.check();
+  assert.equal(taken, tries, 'one more try, not endless ones');
+  failure = Object.assign(new Error('Could not open it'), { down: true });
+  assert.match(problems(await change())[0], /no longer opens/);
 });

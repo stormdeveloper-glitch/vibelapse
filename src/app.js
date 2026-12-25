@@ -92,13 +92,13 @@ export class App {
   /** For agents: finishes the newest version now, instead of waiting for the files to be still, and judges it. */
   async check() {
     await this.record('Change');
-    if (this.down) { this.tried = 0; await this.retry(); }
+    if (this.retake) { this.tried = 0; await this.retry(); }
     const all = await this.list(), last = all.at(-1), errors = last.errors || [];
     // one request can become several versions, so compare with how things were before the request
     const first = last.asked ? all.findLastIndex((s) => s.asked !== last.asked) + 1 : all.length - 1;
-    const before = all.slice(0, first).findLast((s) => s.views && !s.mixed); // a mixed picture may already show the new work
+    const before = all.slice(0, first).filter((s) => s.views && !s.mixed).slice(-5); // a mixed picture may already show the new work; several, because a slow error can miss a picture
     const plain = (text) => text.replace(/\s+/g, ' ').trim(), asked = plain(await this.asked());
-    return { ...last, errors, new_errors: errors.filter((e) => !before?.errors?.includes(e)), worked_before: !!before, changed_now: !asked || plain(last.asked) === asked, warnings: this.warnings() };
+    return { ...last, errors, new_errors: errors.filter((e) => !before.some((s) => s.errors?.includes(e))), worked_before: before.length > 0, changed_now: !asked || plain(last.asked) === asked, warnings: this.warnings() };
   }
 
   warnings() {
@@ -115,9 +115,9 @@ export class App {
     this.told = now;
   }
 
-  async picture(id) {
+  async picture(id, again = false) {
     let info;
-    this.down = null;
+    this.retake = null;
     clearTimeout(this.idle);
     try {
       const views = [], errors = new Map();
@@ -140,8 +140,8 @@ export class App {
       }
       await this.measure(id, views).catch((e) => this.log(`Could not compare the pictures: ${e.message}`));
     } catch (e) {
-      info = { errors: [], missing: e.message }; // the code is saved even when the site is down
-      if (e.down) this.down = id;
+      info = { errors: [], missing: e.message, down: !!e.down }; // the code is saved even when the site is down
+      if (e.down || !again) this.retake = id; // anything else, such as a busy computer, gets one more try
     }
     await writeFile(join(this.store.shots, `${id}.json`), JSON.stringify(info));
     this.idle = setTimeout(() => this.run(() => this.browser.sleep()), IDLE);
@@ -184,15 +184,15 @@ export class App {
     const before = all.slice(0, all.findIndex((s) => s.id === id)).findLast((s) => s.views);
     for (const [n, view] of views.entries()) {
       const old = before?.views.findIndex((v) => v.name === view.name && v.width === view.width) ?? -1;
-      if (old >= 0) Object.assign(view, await this.browser.compare(this.shot(before.id, old), this.shot(id, n)));
+      if (old >= 0) Object.assign(view, { late_before: before.views[old].late }, await this.browser.compare(this.shot(before.id, old), this.shot(id, n)));
     }
   }
 
   /** Takes the missing picture of the newest version as soon as the site answers again. */
   async retry() {
-    if (!this.down || Date.now() - (this.tried || 0) < RETRY) return;
+    if (!this.retake || Date.now() - (this.tried || 0) < RETRY) return;
     this.tried = Date.now();
-    if (await answers(this.url)) await this.picture(this.down);
+    if (await answers(this.url)) await this.picture(this.retake, true);
   }
 
   shot(id, n) { return join(this.store.shots, `${id}${n ? `-${n}` : ''}.jpg`); }

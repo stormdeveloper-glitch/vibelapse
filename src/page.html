@@ -120,7 +120,7 @@ dialog form { display: flex; gap: 10px; justify-content: flex-end; }
     <figure id="shown" hidden><figcaption><span id="left"></span><span id="right">Now</span></figcaption><div id="pair"><img id="then" alt=""><img id="now" alt="The site now"><div id="marks"></div><i></i><input type="range" min="0" max="100" value="50" aria-label="Compare then and now"></div></figure>
     <p id="none"></p>
   </section>
-  <aside><h2 id="title"></h2><p id="when"></p><p id="asked" hidden></p><p id="mixed" hidden>Files changed while this picture was taken, so it may show the next version.</p><p id="moving" hidden>This page never stopped moving, so part of the difference may be animation.</p><div id="looks" hidden><h3>Looks different from the version before</h3><ul id="seen"></ul></div><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
+  <aside><h2 id="title"></h2><p id="when"></p><p id="asked" hidden></p><p id="mixed" hidden>Files changed while this picture was taken, so it may show the next version.</p><p id="moving" hidden>This page never stopped moving, so part of the difference may be animation.</p><p id="late" hidden>Some images had not loaded yet in this picture or the one before, so do not trust the difference.</p><div id="looks" hidden><h3>Looks different from the version before</h3><ul id="seen"></ul></div><div id="problems" hidden><h3>Errors on the page</h3><ul id="errors"></ul></div><h3 id="count"></h3><ul id="files"></ul></aside>
 </main>
 <div id="ledge">
   <svg id="spool" viewBox="0 0 94 89" data-mood="asleep" aria-hidden="true">
@@ -167,6 +167,7 @@ function story() {
   if (stopped) return { mood: 'asleep', text: 'I have stopped. Start vibelapse again in your terminal.' };
   if (news) return news;
   if (!last || last.waiting) return { mood: 'calm', text: 'Hold still, taking a picture…' };
+  if (last.missing && last.down === false) return { mood: 'worried', text: 'Taking the picture failed this time. Your code is saved.' };
   if (last.missing) return { mood: 'worried', text: 'I could not photograph your site. Is it running? Your code is saved.' };
   if (!last.errors?.length) {
     const m = most(last);
@@ -237,6 +238,7 @@ function draw() {
   $('asked').textContent = `You asked: ${s.asked}`;
   $('mixed').hidden = !s.mixed;
   const compared = (s.views || []).filter((v) => v.changed !== undefined);
+  $('late').hidden = !(s.views || []).some((v) => v.late || v.late_before);
   $('moving').hidden = !compared.some((v) => v.moving && v.changed);
   $('looks').hidden = !compared.length;
   $('seen').replaceChildren(...compared.map((v) => el('li', { textContent: `${v.name}: ${share(v)}` })));

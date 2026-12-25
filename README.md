@@ -126,6 +126,7 @@ The timeline is only reachable from your own computer.
 - `--click` stops requests that send data (POST, PUT, DELETE and so on) and WebSocket messages. A plain GET request goes through, so do not use it on a site where opening an address deletes something. WebSocket messages from workers or frames are not stopped.
 - A page that loads something long after it looks finished can still be photographed too early. `--wait` helps.
 - Pages longer than 10,000 pixels are cut there.
+- Images that need longer than 8 seconds are missing from the picture. vibelapse then says how many, and that the difference cannot be trusted.
 - Animations are photographed in their "reduced motion" form, so that they do not look like changes. A page that never stops moving is marked.
 - A 401 answer is not reported, because most sites use it to find out that nobody is signed in.
 - A version takes a few seconds per page and size, about 6 on a heavy page. `--click` adds up to 15 on a page with many buttons.

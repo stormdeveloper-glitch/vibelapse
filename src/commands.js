@@ -35,8 +35,9 @@ async function connect(root) {
   return { app, items: await app.list(), back: (id, only) => app.store.back(id, only) };
 }
 
-const pictures = (app, s) => (s.picture ? (s.views || [{ name: '/' }]).map((v, n) => ({ name: v.name, file: app.shot(s.id, n), changed: v.changed, moving: v.moving })) : []);
-const drawing = (p) => `  picture of ${p.name}: ${p.file}${p.changed === undefined ? '' : ` (${p.changed ? `${p.changed}%` : 'nothing'} looks different${p.moving ? ', but the page keeps moving' : ''})`}`;
+const pictures = (app, s) => (s.picture ? (s.views || [{ name: '/' }]).map((v, n) => ({ name: v.name, file: app.shot(s.id, n), changed: v.changed, moving: v.moving, late: v.late, late_before: v.late_before })) : []);
+const unloaded = (p) => (p.late || p.late_before ? `\n    ${[p.late && `${p.late} images had not loaded yet`, p.late_before && `${p.late_before} images were missing in the version before`].filter(Boolean).join(', and ')}: do not trust the difference` : '');
+const drawing = (p) => `  picture of ${p.name}: ${p.file}${p.changed === undefined ? '' : ` (${p.changed ? `${p.changed}%` : 'nothing'} looks different${p.moving ? ', but the page keeps moving' : ''})`}${unloaded(p)}`;
 const json = (app, { views, picture, worked_before, changed_now, ...s }) => ({ ...s, time: new Date(s.time).toISOString(), pictures: pictures(app, { ...s, views, picture }) });
 
 export async function list(root, { json: asData = false, last = 20 } = {}) {
@@ -53,8 +54,8 @@ export async function list(root, { json: asData = false, last = 20 } = {}) {
   ].join('\n')).join('\n');
 }
 
-const problems = (s) => [
-  ...(s.missing && s.worked_before ? [`The site no longer opens: ${s.missing}`] : []),
+export const problems = (s) => [
+  ...(s.missing && s.down && s.worked_before ? [`The site no longer opens: ${s.missing}`] : []),
   ...s.new_errors.map((e) => `New page error: ${e.split('\n')[0]}`),
 ];
 
@@ -67,7 +68,7 @@ export async function check(root, { json: asData = false } = {}) {
   }
   const s = await live.call('/api/check'), bad = problems(s), ok = !bad.length && !s.missing;
   if (asData) return { ok, text: JSON.stringify(json(app, s), null, 1) };
-  const all = pictures(app, s), look = all.filter((p) => p.changed !== 0), old = s.errors.length - s.new_errors.length;
+  const all = pictures(app, s), look = all.filter((p) => p.changed !== 0 || p.late), old = s.errors.length - s.new_errors.length;
   return { ok, text: [
     `${s.id.slice(0, 8)}  files: ${s.files.slice(0, 8).join(', ') || 'none'}${s.count > 8 ? ` and ${s.count - 8} more` : ''}`,
     ...bad, ...(s.missing && !bad.length ? [`No picture: ${s.missing}`] : []),
