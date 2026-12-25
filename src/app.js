@@ -20,7 +20,7 @@ export function answers(url) {
   });
 }
 
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+export const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 export class App {
   constructor({ root, url, bin, port = 4900, paths = [], size = { width: 1280, height: 800 }, phone = false, quiet = 2000, shooting = {}, press = false, keep = 200, log = () => {} }) {
