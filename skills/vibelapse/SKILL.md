@@ -26,7 +26,7 @@ Before the first edit of each request, run `vibelapse note "<the request in a fe
 ## 2. After each finished change
 
 1. Run `vibelapse check`. It waits for the page and the pictures, so do not sleep first. Allow it two minutes.
-2. Exit code 1 means a new problem: a page error, a blank page, or a site that no longer opens. Fix the cause and check again. "Page error seen before, but not in the last version" does not change the exit code: if you had fixed that error, it is back.
+2. Exit code 1 means a new problem: a page error, a blank page, or a site that no longer opens. Fix the cause and check again. "Page error seen before, but not in the last version" does not change the exit code: if you had fixed that error, it is back. "Secret visible to every visitor" means a secret key is in a file the browser downloads: move the call that needs it to the server, do not just hide the key, and tell the user to replace the key if the site was already online.
 3. Open the pictures it lists and compare them with the ones before your change:
    - Did the thing you meant to change actually change?
    - Did anything else move, disappear or overlap? Look at the phone picture too.

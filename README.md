@@ -32,6 +32,7 @@ You need [Node.js](https://nodejs.org) 20 or newer, [Git](https://git-scm.com), 
 - **It can press your buttons.** Start it with `--click`, and it also fills in the forms and presses the buttons after each change, and reports what breaks. Requests that send data are stopped before they reach a server. Plain GET requests go through, so do not use it if a link or button changes something that way.
 - **It knows what you asked.** Each version can show the request that led to it. [Set it up](#show-what-you-asked) once.
 - **Errors are marked.** A crash, a logged error, a missing file, a failed request or a blank page gives the picture a red label.
+- **Leaked keys are marked too.** If a secret key (OpenAI, Anthropic, Gemini, Stripe, Supabase service role, GitHub and others) ends up in a file that every visitor downloads, vibelapse says which kind and where, next to the request that caused it. The key itself is not shown.
 - **Light and dark.** The timeline follows your system.
 - **Go back safely.** The current version is saved first, so going back can be undone too. It is all or nothing: if one file cannot be replaced, no file is. Files that are not in the snapshots are never overwritten or deleted. You can also bring back a single file.
 - **Spool keeps an eye on it.** A small roll of film walks along your timeline. When errors appear, it stands at the version where they started and points you to the last one without errors.
@@ -122,6 +123,7 @@ The timeline is only reachable from your own computer.
 ## Limits
 
 - It sees only the pages you name.
+- The key check sees what the photographed pages load by themselves. It does not see other pages, what loads after a click, or keys it has no pattern for. Finding nothing is not proof that nothing leaks.
 - `--click` finds buttons that cause an error, not buttons that do nothing or do the wrong thing. It does not press what appears only after a press, such as buttons inside a menu.
 - `--click` stops requests that send data (POST, PUT, DELETE and so on) and WebSocket messages. A plain GET request goes through, so do not use it on a site where opening an address deletes something. WebSocket messages from workers or frames are not stopped.
 - A page that loads something long after it looks finished can still be photographed too early. `--wait` helps.

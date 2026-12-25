@@ -84,6 +84,23 @@ test('counts the images that had not loaded', async (t) => {
   assert.equal((await browser.shoot(`http://127.0.0.1:${site.address().port}/`, join(dir, 'a.jpg'), { still: 100, patience: 1500 })).late, 2);
 });
 
+test('finds secret keys that reach the browser, and never repeats them', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vibelapse-'));
+  const key = ['sk', 'proj', 'a1B2c3D4e5F6g7H8i9J0k1L2'].join('-'); // in parts, or scanners would take this file for a leak
+  const site = createServer((req, res) => {
+    const page = req.url === '/';
+    res.setHeader('Content-Type', page ? 'text/html' : 'text/javascript');
+    res.setHeader('Cache-Control', 'max-age=600');
+    res.end(page ? '<h1>Hi</h1><script type="module" src="/b.js?v=1"></script>' : req.url.startsWith('/b.js') ? `import "/a.js"; const x = "${key}"` : `${'      '.repeat(50000)} const y = "${key}"`);
+  });
+  await new Promise((r) => { site.listen(0, '127.0.0.1', r); });
+  const browser = new Browser(findBrowser()), url = `http://127.0.0.1:${site.address().port}`;
+  t.after(async () => { await browser.close(); site.close(); site.closeAllConnections(); await clean(dir); });
+  for (const time of ['first', 'from the cache']) {
+    assert.deepEqual((await browser.shoot(`${url}/`, join(dir, 'a.jpg'), { still: 100 })).errors, [`Secret visible to every visitor: OpenAI key in ${url}/a.js`], time);
+  }
+});
+
 test('scrolls no further before a page that draws late has drawn', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'vibelapse-')), drawn = new Set();
   const site = createServer((req, res) => {
