@@ -68,6 +68,16 @@ test('an agent can check its work, name it, and is told once when it broke the p
   assert.equal(again.code, 0, again.out);
   assert.match(again.out, /seen before, but not in the last version: ReferenceError: nope/);
   assert.match(again.out, /errors that were there before: 1/);
+
+  const key = ['sk', 'ant', 'a1B2c3D4e5F6g7H8i9J0k1L2'].join('-'); // in parts, or scanners would take this file for a leak
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'Add a chat' });
+  await writeFile(file, `${page}<script>const key = "${key}"</script>`);
+  const leak = await hook({ hook_event_name: 'Stop' });
+  assert.equal(leak.code, 2);
+  assert.match(leak.err, /Secret visible to every visitor: Anthropic key in http/);
+  const list = (await run(['list', '--json'])).out;
+  assert.match(list, /Anthropic key/);
+  assert.ok(!(list + leak.err).includes(key), 'the key itself is never repeated');
 });
 
 test('ends with "vibelapse stop", and on Windows also when the program that started it is killed', async (t) => {

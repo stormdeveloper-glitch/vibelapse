@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { SUSPECT, leaks } from './secrets.js';
 
 const TALLEST = 10000; // shortcut: longer pages are cut here, raise it if someone needs more
 const LOCAL = /^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/;
@@ -129,7 +130,7 @@ export class Browser {
   shoot(url, file, { width = 1280, height = 800, full = true, wait: pause = 0, still = 1200, patience = 8000 } = {}) {
     let workers;
     return this.tab(url, { width, height }, async ({ on, go, errors, requests, sessionId }) => {
-      const inside = new Set([sessionId]), images = new Set();
+      const inside = new Set([sessionId]), images = new Set(), files = new Map(), searches = [], suspects = [];
       workers = ({ method, params, sessionId: from }) => { // what workers load belongs to the page too, 3D models for example
         if (!inside.has(from)) return;
         if (method === 'Target.attachedToTarget') {
@@ -137,6 +138,12 @@ export class Browser {
           this.send('Network.enable', {}, params.sessionId).catch(() => {}).then(() => this.send('Runtime.runIfWaitingForDebugger', {}, params.sessionId)).catch(() => {});
         }
         if (method === 'Network.requestWillBeSent' && params.type === 'Image') images.add(params.requestId);
+        if (method === 'Network.responseReceived' && /html|javascript|json|x-component|text\/plain/.test(params.response.mimeType)) files.set(params.requestId, params.response.url.split('?')[0]);
+        if (method === 'Network.loadingFinished' && files.has(params.requestId)) { // searched inside the browser, so big files are not copied
+          const at = files.get(params.requestId);
+          searches.push(this.send('Network.searchInResponseBody', { requestId: params.requestId, query: SUSPECT, caseSensitive: true, isRegex: true }, from)
+            .then(({ result }) => { for (const { lineContent: text } of result) suspects.push({ text, at }); }).catch(() => {})); // the browser may have dropped it already
+        }
         if (from === sessionId) return;
         if (method === 'Network.requestWillBeSent' && params.type !== 'EventSource') requests.set(params.requestId, params.request.url);
         if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') requests.delete(params.requestId);
@@ -188,6 +195,9 @@ export class Browser {
       const late = [...images].filter((id) => requests.has(id)).length; // still on their way
       const { data } = await on('Page.captureScreenshot', { format: 'jpeg', quality: 82, clip, captureBeyondViewport: full });
       await writeFile(file, Buffer.from(data, 'base64'));
+      await Promise.all(searches);
+      // the first of the sorted files only: a changing list would look like a new error every time
+      errors.unshift(...[...leaks(suspects)].map(([kind, places]) => `Secret visible to every visitor: ${kind} in ${[...places].sort()[0]}`));
       return { errors: [...new Set(errors.map((e) => String(e).slice(0, 300)))].slice(0, 10), moving: !calm, late, screen: screen.clientHeight };
     }).finally(() => this.listeners.delete(workers));
   }
