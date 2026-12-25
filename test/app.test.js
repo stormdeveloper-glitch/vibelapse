@@ -208,7 +208,9 @@ test('knows late old errors, and does not blame the site when only the picture f
   errors = ['old']; await change();
   errors = []; await change(); // its answer came too late for this picture
   errors = ['old', 'fresh'];
-  assert.deepEqual((await change()).new_errors, ['fresh']);
+  const back = await change();
+  assert.deepEqual([back.new_errors, back.returned_errors], [['fresh'], ['old']]);
+  assert.deepEqual((await change()).returned_errors, [], 'said once, then it is simply there');
   errors = [];
   for (let k = 0; k < 5; k++) await change();
   errors = ['old'];

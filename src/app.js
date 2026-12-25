@@ -98,7 +98,8 @@ export class App {
     const first = last.asked ? all.findLastIndex((s) => s.asked !== last.asked) + 1 : all.length - 1;
     const before = all.slice(0, first).filter((s) => s.views && !s.mixed).slice(-5); // a mixed picture may already show the new work; several, because a slow error can miss a picture
     const plain = (text) => text.replace(/\s+/g, ' ').trim(), asked = plain(await this.asked());
-    return { ...last, errors, new_errors: errors.filter((e) => !before.some((s) => s.errors?.includes(e))), worked_before: before.length > 0, changed_now: !asked || plain(last.asked) === asked, warnings: this.warnings() };
+    const seen = (s, e) => s.errors?.includes(e);
+    return { ...last, errors, new_errors: errors.filter((e) => !before.some((s) => seen(s, e))), returned_errors: errors.filter((e) => before.some((s) => seen(s, e)) && !seen(before.at(-1), e)), worked_before: before.length > 0, changed_now: !asked || plain(last.asked) === asked, warnings: this.warnings() };
   }
 
   warnings() {

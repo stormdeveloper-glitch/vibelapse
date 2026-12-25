@@ -21,7 +21,7 @@ Page errors that were there before: 1
 ```
 
 - **The exit code is 1** when the page has a new error, is blank or does not open, and 0 otherwise.
-- **Old problems are not blamed on the agent.** Errors that were there before the request are only counted.
+- **Old problems are not blamed on the agent.** Errors that were there before the request are only counted. One that was missing from the last version is shown with its text, because it may have come back, but it does not change the exit code.
 - **Few tokens.** Pictures where nothing changed are not listed, so the agent only opens the ones worth a look.
 - Start vibelapse with `--click`, and `check` also reports buttons that cause an error.
 - `--json` gives the same as data. `list --json` does that for the last 20 versions.

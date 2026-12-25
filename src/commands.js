@@ -68,10 +68,11 @@ export async function check(root, { json: asData = false } = {}) {
   }
   const s = await live.call('/api/check'), bad = problems(s), ok = !bad.length && !s.missing;
   if (asData) return { ok, text: JSON.stringify(json(app, s), null, 1) };
-  const all = pictures(app, s), look = all.filter((p) => p.changed !== 0 || p.late), old = s.errors.length - s.new_errors.length;
+  const all = pictures(app, s), look = all.filter((p) => p.changed !== 0 || p.late), old = s.errors.length - s.new_errors.length - s.returned_errors.length;
   return { ok, text: [
     `${s.id.slice(0, 8)}  files: ${s.files.slice(0, 8).join(', ') || 'none'}${s.count > 8 ? ` and ${s.count - 8} more` : ''}`,
     ...bad, ...(s.missing && !bad.length ? [`No picture: ${s.missing}`] : []),
+    ...s.returned_errors.map((e) => `Page error seen before, but not in the last version: ${e.split('\n')[0]}`), // it came back, or was only late, so it does not fail the check
     ...(old ? [`Page errors that were there before: ${old}`] : []),
     ...(s.pressed === undefined ? [] : [`Pressed ${s.pressed} buttons`]),
     ...(look.length ? look.map(drawing) : all.length ? ['Nothing looks different from the version before.'] : []),
